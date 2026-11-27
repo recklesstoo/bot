@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auditoría de automatización para tu negocio — lista de espera</title>
+<meta name="description" content="Una hoja de cálculo y una guía para medir cuántas horas te cuestan las tareas repetitivas y cuáles merece la pena automatizar. Apúntate a la lista de espera.">
+<!--
+  BORRADOR — NO PUBLICAR sin aprobación humana (skill: aprobacion-humana).
+  Antes de publicar, rellenar los marcadores [ENTRE CORCHETES]:
+  responsable del tratamiento, correo de contacto y URL del formulario.
+  No promete resultados. El contacto comercial es una casilla aparte y opcional.
+-->
+<style>
+  :root { --bg:#fbfaf7; --fg:#1d1d1b; --muted:#5c5c57; --accent:#1f5f4a; --card:#ffffff; --line:#e3e1da; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#151614; --fg:#efeee9; --muted:#a7a69f; --accent:#6bc3a3; --card:#1d1e1b; --line:#33342f; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:680px; margin:0 auto; padding:48px 20px 72px; }
+  h1 { font-size:2rem; line-height:1.2; margin:0 0 12px; }
+  h2 { font-size:1.2rem; margin:40px 0 10px; }
+  .lead { font-size:1.15rem; color:var(--muted); margin:0 0 28px; }
+  ul, ol { padding-left:1.3em; }
+  li { margin:6px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:22px; margin-top:28px; }
+  label { display:block; font-weight:600; margin:14px 0 6px; }
+  input[type=email], textarea, select { width:100%; padding:10px 12px; font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:8px; }
+  textarea { min-height:84px; resize:vertical; }
+  button { margin-top:18px; width:100%; padding:12px 16px; font:inherit; font-weight:600; color:#fff; background:var(--accent); border:0; border-radius:8px; cursor:pointer; }
+  @media (prefers-color-scheme: dark) { button { color:#0e1a15; } }
+  .check { display:flex; gap:10px; align-items:flex-start; font-weight:400; margin-top:16px; }
+  .check input { margin-top:5px; }
+  small, .note { color:var(--muted); font-size:.88rem; }
+  footer { margin-top:40px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Descubre cuánto tiempo te llevan las tareas repetitivas y cuáles merece la pena automatizar</h1>
+  <p class="lead">Estamos preparando una auditoría sencilla: una hoja de cálculo y una guía en español para que tú mismo midas dónde se va el tiempo de tu negocio. Todavía no está disponible: apúntate y te avisamos cuando haya una primera versión.</p>
+
+  <h2>Cómo funcionará</h2>
+  <ol>
+    <li><strong>Listas tus tareas repetitivas</strong> (responder las mismas preguntas, pasar datos de un sitio a otro, recordar cobros, preparar presupuestos…).</li>
+    <li><strong>Anotas</strong> cuántas veces las haces y cuánto tardas, con tus propios números.</li>
+    <li><strong>La hoja calcula</strong> las horas y el coste al mes de cada tarea, y las ordena.</li>
+    <li><strong>La guía te ayuda a decidir</strong> qué tareas podrían automatizarse, cuáles conviene que sigan haciendo personas y qué riesgos tiene cada una.</li>
+  </ol>
+
+  <h2>Qué no es</h2>
+  <ul>
+    <li>No es una promesa de ahorro: el resultado depende de tus datos, no de promedios del sector.</li>
+    <li>No te dirá que automatices todo. Parte del valor es saber qué <em>no</em> automatizar.</li>
+    <li>No te obliga a contratar nada. Es gratuita para quien se apunte a la lista.</li>
+  </ul>
+
+  <section class="card" aria-labelledby="form-title">
+    <h2 id="form-title" style="margin-top:0">Apúntate a la lista de espera</h2>
+    <p class="note">Gratis y sin compromiso.</p>
+    <!-- TODO: sustituir [URL-DEL-FORMULARIO] por el servicio de formularios aprobado -->
+    <form action="[URL-DEL-FORMULARIO]" method="post">
+      <label for="email">Tu correo electrónico</label>
+      <input id="email" name="email" type="email" required autocomplete="email">
+
+      <label for="tipo">¿Qué tipo de negocio tienes?</label>
+      <select id="tipo" name="tipo_negocio">
+        <option value="">Elige una opción (opcional)</option>
+        <option>Comercio o tienda</option>
+        <option>Hostelería o turismo</option>
+        <option>Servicios profesionales</option>
+        <option>Salud o bienestar</option>
+        <option>Otro</option>
+      </select>
+
+      <label for="tarea">¿Qué tarea repetitiva te gustaría quitarte de encima?</label>
+      <textarea id="tarea" name="tarea_repetitiva" placeholder="Por ejemplo: pasar los pedidos del correo a la hoja de cálculo"></textarea>
+
+      <label for="horas">¿Cuántas horas a la semana te lleva, más o menos?</label>
+      <select id="horas" name="horas_semana">
+        <option value="">Elige una opción (opcional)</option>
+        <option>Menos de 2 horas</option>
+        <option>Entre 2 y 5 horas</option>
+        <option>Entre 5 y 10 horas</option>
+        <option>Más de 10 horas</option>
+      </select>
+
+      <label for="precio">¿Pagarías por una versión ampliada con ejemplos por sector? ¿Cuánto te parecería razonable?</label>
+      <select id="precio" name="precio_razonable">
+        <option value="">Elige una opción (opcional)</option>
+        <option>No, me quedo con la versión gratuita</option>
+        <option>Menos de 10 €</option>
+        <option>Entre 10 € y 25 €</option>
+        <option>Más de 25 €</option>
+      </select>
+
+      <label class="check">
+        <input type="checkbox" name="consentimiento" required>
+        <span>Acepto que [RESPONSABLE DEL TRATAMIENTO] use mi correo para avisarme de esta auditoría. Puedo darme de baja cuando quiera.</span>
+      </label>
+
+      <label class="check">
+        <input type="checkbox" name="contacto_comercial">
+        <span>Opcional: además, me parece bien que me escriban para contarme cómo podría ayudarme un asistente de IA a medida. Puedo decir que no en cualquier momento.</span>
+      </label>
+
+      <button type="submit">Avísame cuando esté lista</button>
+    </form>
+  </section>
+
+  <footer>
+    <small>
+      <strong>Protección de datos.</strong> Responsable: [RESPONSABLE DEL TRATAMIENTO]. Finalidad: avisarte sobre esta auditoría y entender qué tareas preocupan a los negocios que se apuntan; solo si marcas la casilla opcional, también enviarte información comercial sobre asistentes de IA a medida. Base legal: tu consentimiento. Puedes retirarlo, y pedir acceso, rectificación o borrado de tus datos, escribiendo a [CORREO DE CONTACTO]. No cedemos tus datos a terceros salvo al proveedor de formularios y correo que usemos como encargado del tratamiento.
+    </small>
+  </footer>
+</main>
+</body>
+</html>

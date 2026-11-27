@@ -6,7 +6,7 @@ Borradores para el experimento de `validacion-nicho` (14 días, sin cobrar). **N
 
 Candidato 1 de `../candidatos.md`.
 
-### Antes de publicar, rellenar
+### Antes de publicar, rellenar (aplica a las dos páginas)
 
 | Marcador | Qué poner |
 |----------|-----------|
@@ -27,3 +27,13 @@ Revisa el texto de protección de datos con un asesor humano antes de captar cor
 - Dice «no está a la venta» y «qué no es»: nada de resultados prometidos ni testimonios.
 - El escalado a una persona aparece como parte central, por la señal de mercado del informe.
 - La pregunta de precio es opcional y sin compromiso: sirve para estimar, no para cobrar.
+
+## `auditoria-automatizacion.html`
+
+Candidato 2 de `../candidatos.md`. Es un imán de leads: la versión básica es gratuita.
+
+- La pregunta de precio mide si habría interés en una versión ampliada de pago, con umbrales más bajos que el kit (10–25 €).
+- Pregunta las **horas a la semana** de una tarea concreta: es la señal que luego usa el arquitecto de soluciones para priorizar.
+- El **contacto comercial sobre agentes a medida es una casilla aparte, opcional y sin marcar**. El correo para avisar de la auditoría y el contacto comercial son consentimientos distintos; no las unas en una sola casilla.
+- Umbral propuesto: 30 correos reales, o 10 con una tarea repetitiva descrita y más de 5 horas a la semana. Ajústalo con el CEO.
+- Seguimiento: solo se llama o escribe, con propuesta, a quien marcó el contacto comercial.
