@@ -206,14 +206,31 @@ def simulate_trade(g, k, side, stop, mode, symbol):
     return acc - cost_pts / R, reason, s * entry, R
 
 
-def shadow_trades(d: pd.DataFrame, symbol: str, specs=None, exits=EXITS) -> pd.DataFrame:
-    """Simula todas las señales de todas las variantes y salidas (operaciones 'sombra')."""
+def size_trade(R_pts: float, symbol: str, mode: str, max_risk_usd: float) -> int:
+    """Contratos para esta operación, o 0 si no se puede operar.
+
+    - Riesgo = contratos x R x valor del punto, sin superar max_risk_usd.
+    - 'scale' cierra el 50% a 1R: exige al menos 2 contratos.
+    """
+    n = contracts(max_risk_usd, R_pts, symbol)
+    if mode == "scale" and n < 2:
+        return 0
+    return n
+
+
+def shadow_trades(d: pd.DataFrame, symbol: str, specs=None, exits=EXITS,
+                  max_risk_usd: float = 200.0) -> pd.DataFrame:
+    """Simula todas las señales de todas las variantes y salidas (operaciones 'sombra').
+
+    Aplica el tope de riesgo por operación: si 1 contrato ya supera max_risk_usd
+    (o 'scale' no tiene 2 contratos) la operación se descarta y se cuenta en `skipped`.
+    """
     specs = specs or SPECS
     ctx_all = _day_context(d, symbol)
     (_, _), (ch, cm) = SESSION[symbol]
     (oh, om), _ = SESSION[symbol]
     exp_bars = ((ch * 60 + cm) - (oh * 60 + om)) // BAR_MIN
-    rows = []
+    rows, skipped = [], {}
     for day, g in d[d["rth"]].groupby("rday"):
         if len(g) < 0.9 * exp_bars or day not in ctx_all:
             continue
@@ -226,9 +243,17 @@ def shadow_trades(d: pd.DataFrame, symbol: str, specs=None, exits=EXITS) -> pd.D
                 res = simulate_trade(g, sig["k"], sig["side"], sig["stop"], ex, symbol)
                 if res:
                     r, why, entry, R = res
+                    n = size_trade(R, symbol, ex, max_risk_usd)
+                    if n == 0:
+                        skipped[(name, ex)] = skipped.get((name, ex), 0) + 1
+                        continue
                     rows.append(dict(day=day, t_entry=g.index[sig["k"] + 1], spec=name, exit=ex,
-                                     side=sig["side"], entry=entry, R_pts=R, r=r, reason=why))
-    return pd.DataFrame(rows)
+                                     side=sig["side"], entry=entry, R_pts=R, r=r, reason=why,
+                                     contracts=n, risk_usd=n * R * POINT_VALUE[symbol],
+                                     pnl_usd=r * n * R * POINT_VALUE[symbol]))
+    out = pd.DataFrame(rows)
+    out.attrs["skipped"] = skipped
+    return out
 
 
 # ---------------------------------------------------------------- selección

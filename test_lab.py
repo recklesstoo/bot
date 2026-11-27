@@ -70,3 +70,12 @@ def test_orb_break_signal():
     g = with_atr(make_session(path))
     sig = lab.orb(g, dict(tick=0.25), 15, "break")
     assert sig and sig["side"] == 1 and sig["stop"] < 101
+
+
+def test_size_trade_respects_risk_cap_and_scale_needs_two():
+    assert lab.size_trade(98.0, "MNQ", "fixed2R", 200) == 1     # $196 cabe
+    assert lab.size_trade(98.0, "MNQ", "scale", 200) == 0       # 1 contrato no se puede escalar
+    assert lab.size_trade(101.0, "MNQ", "fixed2R", 200) == 0    # $202 > $200
+    assert lab.size_trade(20.0, "MNQ", "scale", 200) == 5       # $40 por contrato
+    assert lab.size_trade(21.0, "MGC", "fixed2R", 200) == 0     # $210 por contrato
+    assert lab.size_trade(9.0, "MGC", "fixed2R", 200) == 2      # $90 por contrato

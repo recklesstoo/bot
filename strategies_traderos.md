@@ -15,7 +15,13 @@ La lógica es la misma de `lab.py`. Todas las horas son **America/New_York (ET)*
 - **Operaciones largas y cortas** (simétricas), salvo que se indique lo contrario.
 - **Se descarta la operación** si el stop queda a menos de 2 ticks de la entrada.
 - **Ventana de backtest:** MNQ 2019-05-05 a hoy. MGC 2016-01-03 a hoy. Validación walk-forward con 70% de entrenamiento y 4 folds, y reportar Deflated Sharpe.
-- **Tamaño:** 1 contrato en el backtest. En el bot real: `contratos = floor(riesgo_USD / (distancia_stop_pts × valor_punto))`, valor del punto MNQ $2 y MGC $10. Si da 0, no se opera.
+- **Riesgo (regla del dueño): máximo 1 operación por día y máximo $200 de riesgo por operación, en micros.**
+  - `contratos = floor(200 / (R_puntos × valor_punto))`, valor del punto MNQ $2 y MGC $10, **tope de 10 contratos**.
+  - Si da **0 contratos** (1 contrato ya arriesga más de $200), **la operación se descarta**: MNQ con R > 100 pts, MGC con R > 20 pts.
+  - La salida **`scale` exige al menos 2 contratos** (cierra el 50% a +1R). Con 1 contrato se descarta; las otras salidas sí valen con 1.
+  - Pérdida máxima diaria = una sola operación ≈ $200 (más el slippage de un gap contra el stop).
+  - Si se combinan varias estrategias, que **tome solo la primera que dispare cada día** (`backtest_run` con `setups`, de 2 a 4 estrategias en orden de prioridad).
+- **Backtest:** reportar P&L en dólares con este dimensionamiento y también cuántas señales se descartaron por el tope.
 
 ## Definiciones de indicadores
 
@@ -89,10 +95,16 @@ Solo se evalúa en los **primeros 60 minutos** de la sesión. Stop de ambos lado
 3. Descomposición por régimen, por sesión y por MFE/MAE (para validar dónde conviene el objetivo).
 4. Descartar toda combinación con **menos de 200 operaciones** o que no mantenga el signo en la segunda mitad.
 
+## Efecto del tope de $200 (prueba de 60 días con Yahoo, no es edge)
+
+- MNQ: el tope descartó el 57% de las señales (957 → 408). Las más afectadas son las de ruptura con stop al otro lado del rango (ORB y overnight).
+- MGC: descartó el 27% (930 → 675).
+- Con stops muy chicos el tamaño sube mucho (hasta ~7 contratos de media en una variante de MGC). Por eso el tope de 10 contratos y el cuidado con el slippage.
+
 ## Pendiente de definir por el dueño del bot
 
-- **Riesgo por operación en USD.** En una prueba de 60 días, el stop mediano en MNQ fue de ~98 pts ($196 por contrato), demasiado ancho para un riesgo chico. Con el riesgo elegido se decide si hace falta un tope de stop (por ejemplo, saltar la operación si 1 contrato ya supera el riesgo).
 - **Comisiones reales** del broker (NinjaTrader), en lugar de los $0.50 por lado supuestos.
+- **Si se acepta el tope de contratos** (10) o se prefiere otro.
 
 ## Solapamiento con estrategias que ya existen en TraderOS
 

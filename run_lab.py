@@ -11,13 +11,18 @@ sym = sys.argv[1] if len(sys.argv) > 1 else "MNQ"
 raw = yf.download(f"{sym}=F", interval="5m", period="60d", progress=False, auto_adjust=False)
 raw.columns = [c[0].lower() for c in raw.columns]
 d = lab.prepare(raw.dropna().iloc[:-1], sym)
-tr = lab.shadow_trades(d, sym)
+tr = lab.shadow_trades(d, sym, max_risk_usd=200.0)
+tr_all = lab.shadow_trades(d, sym, max_risk_usd=1e9)
+print(f"Tope $200: {len(tr)} operaciones sombra pasan de {len(tr_all)} sin tope")
 print(f"{sym}: {d['rday'].nunique()} sesiones, {len(tr)} operaciones sombra "
       f"({tr['day'].nunique() if len(tr) else 0} días con señal)")
 if tr.empty:
     sys.exit()
-tab = (tr.groupby(["spec", "exit"])["r"].agg(n="count", mean_R="mean", win=lambda s: (s > 0).mean(), sum_R="sum")
+sk = tr.attrs.get("skipped", {})
+tab = (tr.groupby(["spec", "exit"]).agg(n=("r", "count"), mean_R=("r", "mean"), win=("r", lambda s: (s > 0).mean()),
+                                       pnl_usd=("pnl_usd", "sum"), avg_ctr=("contracts", "mean"))
          .round(3).sort_values("mean_R", ascending=False))
+tab["descartadas_por_riesgo"] = [sk.get(k, 0) for k in tab.index]
 pd.set_option("display.width", 120)
 print(tab.to_string())
 print("\nPor salida (todas las variantes):")
