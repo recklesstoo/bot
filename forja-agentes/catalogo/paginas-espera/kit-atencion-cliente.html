@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kit de atención al cliente con IA para pymes — lista de espera</title>
+<meta name="description" content="Prompts, flujos de escalado a humano y plantillas de respuesta en español para que tu negocio atienda más rápido sin perder el trato personal. Apúntate a la lista de espera.">
+<!--
+  BORRADOR — NO PUBLICAR sin aprobación humana (skill: aprobacion-humana).
+  Antes de publicar, rellenar los marcadores [ENTRE CORCHETES]:
+  responsable del tratamiento, correo de contacto y URL del formulario.
+  Este borrador no cobra nada y no promete resultados.
+-->
+<style>
+  :root { --bg:#fbfaf7; --fg:#1d1d1b; --muted:#5c5c57; --accent:#1f5f4a; --card:#ffffff; --line:#e3e1da; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#151614; --fg:#efeee9; --muted:#a7a69f; --accent:#6bc3a3; --card:#1d1e1b; --line:#33342f; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:680px; margin:0 auto; padding:48px 20px 72px; }
+  h1 { font-size:2rem; line-height:1.2; margin:0 0 12px; }
+  h2 { font-size:1.2rem; margin:40px 0 10px; }
+  p, li { color:var(--fg); }
+  .lead { font-size:1.15rem; color:var(--muted); margin:0 0 28px; }
+  ul { padding-left:1.2em; }
+  li { margin:6px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:22px; margin-top:28px; }
+  label { display:block; font-weight:600; margin:14px 0 6px; }
+  input[type=email], textarea, select { width:100%; padding:10px 12px; font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:8px; }
+  textarea { min-height:84px; resize:vertical; }
+  button { margin-top:18px; width:100%; padding:12px 16px; font:inherit; font-weight:600; color:#fff; background:var(--accent); border:0; border-radius:8px; cursor:pointer; }
+  @media (prefers-color-scheme: dark) { button { color:#0e1a15; } }
+  .check { display:flex; gap:10px; align-items:flex-start; font-weight:400; margin-top:16px; }
+  .check input { margin-top:5px; }
+  small, .note { color:var(--muted); font-size:.88rem; }
+  footer { margin-top:40px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Atiende más rápido a tus clientes sin que dejen de sentir que hablan con tu negocio</h1>
+  <p class="lead">Estamos preparando un kit en español con prompts, flujos de escalado a una persona y plantillas de respuesta para pymes. Todavía no está a la venta: apúntate y te avisamos cuando haya una primera versión.</p>
+
+  <h2>Qué estamos preparando</h2>
+  <ul>
+    <li><strong>Prompts listos para adaptar</strong> a las consultas más habituales: horarios, precios, reservas, incidencias y presupuestos.</li>
+    <li><strong>Flujos de escalado a una persona:</strong> cuándo debe intervenir alguien de tu equipo y con qué información, para que el cliente no tenga que repetirse.</li>
+    <li><strong>Plantillas de respuesta</strong> con un tono cercano, que puedes ajustar a tu negocio.</li>
+    <li><strong>Una guía de inicio rápido</strong> pensada para ponerlo en marcha sin conocimientos técnicos.</li>
+  </ul>
+
+  <h2>Qué no es</h2>
+  <ul>
+    <li>No es un servicio que responda por ti: es un material para que lo configures tú o tu equipo.</li>
+    <li>No garantiza más ventas ni un ahorro concreto. Cada negocio es distinto.</li>
+    <li>No sustituye a las personas: el escalado a un humano es parte central del kit.</li>
+  </ul>
+
+  <section class="card" aria-labelledby="form-title">
+    <h2 id="form-title" style="margin-top:0">Apúntate a la lista de espera</h2>
+    <p class="note">Gratis y sin compromiso. Solo te escribiremos sobre este kit.</p>
+    <!-- TODO: sustituir [URL-DEL-FORMULARIO] por el servicio de formularios aprobado -->
+    <form action="[URL-DEL-FORMULARIO]" method="post">
+      <label for="email">Tu correo electrónico</label>
+      <input id="email" name="email" type="email" required autocomplete="email">
+
+      <label for="tipo">¿Qué tipo de negocio tienes?</label>
+      <select id="tipo" name="tipo_negocio">
+        <option value="">Elige una opción (opcional)</option>
+        <option>Comercio o tienda</option>
+        <option>Hostelería o turismo</option>
+        <option>Servicios profesionales</option>
+        <option>Salud o bienestar</option>
+        <option>Otro</option>
+      </select>
+
+      <label for="tarea">¿Qué consulta de clientes te quita más tiempo?</label>
+      <textarea id="tarea" name="consulta_frecuente" placeholder="Por ejemplo: preguntas sobre horarios y reservas"></textarea>
+
+      <label for="precio">Si resolviera ese problema, ¿cuánto te parecería razonable pagar por el kit?</label>
+      <select id="precio" name="precio_razonable">
+        <option value="">Elige una opción (opcional)</option>
+        <option>Nada, solo me interesa si es gratis</option>
+        <option>Menos de 20 €</option>
+        <option>Entre 20 € y 50 €</option>
+        <option>Más de 50 €</option>
+      </select>
+
+      <label class="check">
+        <input type="checkbox" name="consentimiento" required>
+        <span>Acepto que [RESPONSABLE DEL TRATAMIENTO] use mi correo para avisarme de este kit. Puedo darme de baja cuando quiera.</span>
+      </label>
+
+      <button type="submit">Avísame cuando esté listo</button>
+    </form>
+  </section>
+
+  <footer>
+    <small>
+      <strong>Protección de datos.</strong> Responsable: [RESPONSABLE DEL TRATAMIENTO]. Finalidad: avisarte sobre este kit y entender qué necesitan los negocios que se apuntan. Base legal: tu consentimiento. Puedes retirarlo, y pedir acceso, rectificación o borrado de tus datos, escribiendo a [CORREO DE CONTACTO]. No cedemos tus datos a terceros salvo al proveedor de formularios y correo que usemos como encargado del tratamiento.
+    </small>
+  </footer>
+</main>
+</body>
+</html>
