@@ -1,0 +1,101 @@
+# Estrategias para TraderOS (especificación exacta)
+
+Cada bloque está escrito para pegarlo tal cual en el chat de TraderOS ("crea esta estrategia: …").
+La lógica es la misma de `lab.py`. Todas las horas son **America/New_York (ET)**.
+
+## Parámetros comunes (pegar con cada estrategia)
+
+- **Instrumento y barras:** MNQ o MGC, barras de **5 minutos**. Una estrategia por instrumento.
+- **Ventana de la sesión:** MNQ 09:30–16:00 ET. MGC 08:20–13:30 ET. Solo operar dentro de la ventana.
+- **Una operación por sesión como máximo**, en la primera señal. Sin reentradas.
+- **Señal:** se evalúa al **cierre** de la barra. La entrada es a **mercado en la apertura de la barra siguiente**.
+- **Costos:** 1 tick de slippage por lado y comisión de $0.50 por contrato y lado. MNQ: 1 tick = 0.25 pt ($0.50). MGC: 1 tick = 0.10 pt ($1.00).
+- **Cierre forzado:** posición abierta se cierra al cierre de la última barra de la sesión.
+- **Si stop y objetivo caen en la misma barra, cuenta el stop.**
+- **Operaciones largas y cortas** (simétricas), salvo que se indique lo contrario.
+- **Se descarta la operación** si el stop queda a menos de 2 ticks de la entrada.
+- **Ventana de backtest:** MNQ 2019-05-05 a hoy. MGC 2016-01-03 a hoy. Validación walk-forward con 70% de entrenamiento y 4 folds, y reportar Deflated Sharpe.
+- **Tamaño:** 1 contrato en el backtest. En el bot real: `contratos = floor(riesgo_USD / (distancia_stop_pts × valor_punto))`, valor del punto MNQ $2 y MGC $10. Si da 0, no se opera.
+
+## Definiciones de indicadores
+
+- **ATR(14):** media simple de 14 barras del rango verdadero (max de high−low, |high−cierre previo|, |low−cierre previo|).
+- **VWAP de sesión:** acumulado de (high+low+close)/3 × volumen dividido entre el volumen acumulado, reiniciado cada sesión.
+- **Volumen relativo (rvol) de una barra:** su volumen dividido entre la media del volumen de la **misma hora del día** en los 20 días anteriores (mínimo 5 días).
+- **PDH / PDL:** máximo y mínimo de la sesión regular del día anterior.
+- **Rango overnight (ONH / ONL):** máximo y mínimo de todas las barras entre el cierre de la sesión anterior y la apertura de hoy.
+- **Rango de apertura (OR):** máximo y mínimo de las primeras N minutos de la sesión.
+
+## Modelos de salida (se prueban los tres sobre cada estrategia)
+
+Sea **R = |entrada − stop|** en puntos.
+
+1. **fixed2R:** stop inicial, objetivo en entrada ± 2R.
+2. **scale:** al llegar a +1R cierra el **50%**, mueve el stop del resto a la entrada (breakeven) y lo deja correr con trailing de **2 ATR** desde el máximo favorable.
+3. **trail:** stop inicial. Cuando el precio llega a +1R, activa un trailing de **2 ATR** desde el máximo favorable. Sin objetivo fijo.
+
+El ATR del trailing es el de la barra anterior.
+
+---
+
+## Familia A: ruptura del rango de apertura (ORB)
+
+Las señales solo se aceptan hasta **120 minutos** después de la apertura.
+
+**A1 `ORB15_break`:** OR = primeras 15 min (3 barras). Largo si una barra **cierra por encima del máximo del OR**; corto si **cierra por debajo del mínimo**. Stop largo = mínimo del OR. Stop corto = máximo del OR.
+
+**A2 `ORB30_break_rvol`:** OR = primeras 30 min (6 barras). Igual que A1, pero la barra de ruptura debe tener **rvol ≥ 1.3**.
+
+**A3 `ORB15_retest`:** OR = primeras 15 min. Paso 1: una barra cierra fuera del OR (queda "pendiente" ese lado). Paso 2: si una barra posterior cierra de vuelta dentro del OR, se cancela. Paso 3: si una barra posterior **toca el nivel roto** (largo: low ≤ máximo del OR; corto: high ≥ mínimo del OR) y **cierra fuera del OR**, hay señal. Stop largo = low de la barra de retesteo − 1 tick. Stop corto = high de la barra de retesteo + 1 tick.
+
+## Familia B: pullback al VWAP en tendencia
+
+Se evalúa desde la barra 12 de la sesión (60 min después de la apertura) y hasta 60 minutos antes del cierre.
+
+**Tendencia alcista:** VWAP actual > VWAP de hace 6 barras **y** al menos el 70% de los 6 cierres previos están por encima de su VWAP. Tendencia bajista: lo inverso.
+
+**B1 `VWAP_touch`:** en tendencia alcista, señal larga si la barra tiene **low ≤ VWAP**, **cierra por encima del VWAP** y **cierra por encima de su apertura**. Stop = mín(low de la barra, VWAP) − 0.5 ATR. Corto: simétrico, stop = máx(high de la barra, VWAP) + 0.5 ATR.
+
+**B2 `VWAP_band`:** igual que B1, pero el toque se amplía: largo si **low ≤ VWAP + 0.5 ATR**. Corto: high ≥ VWAP − 0.5 ATR.
+
+**B3 `VWAP_dry`:** igual que B1, y además el volumen de la barra debe ser **menor que la media del volumen de las 10 barras anteriores** (retroceso con volumen seco).
+
+## Familia C: barrido de liquidez sobre PDH/PDL
+
+Se evalúa desde la apertura y hasta 60 minutos antes del cierre. **Contra-tendencia:** corto tras barrer el máximo, largo tras barrer el mínimo.
+
+**C1 `SWEEP_any`:** corto si una barra tiene **high > PDH** y **cierra por debajo de PDH**. Stop = high de la barra + 1 tick. Largo si **low < PDL** y **cierra por encima de PDL**. Stop = low de la barra − 1 tick.
+
+**C2 `SWEEP_deep`:** igual que C1, y la penetración debe ser **≥ 0.1 ATR** (high − PDH, o PDL − low).
+
+**C3 `SWEEP_deep_rvol`:** igual que C2, y la barra de barrido debe tener **rvol ≥ 1.2**.
+
+## Familia D: ruptura del rango overnight
+
+Solo se evalúa en los **primeros 60 minutos** de la sesión. Stop de ambos lados = punto medio del rango overnight, (ONH + ONL) / 2.
+
+**D1 `ON_break`:** largo si una barra **cierra por encima de ONH**; corto si **cierra por debajo de ONL**.
+
+**D2 `ON_compressed`:** igual que D1, pero solo en días en que **(ONH − ONL) ≤ 0.8 × la mediana del rango overnight de los 20 días anteriores** (mínimo 5 días).
+
+**D3 `ON_retest`:** misma mecánica de retesteo que A3, pero con ONH/ONL como niveles. Stop largo = low de la barra de retesteo − 1 tick. Stop corto = high de la barra de retesteo + 1 tick.
+
+---
+
+## Qué pedir a TraderOS
+
+1. Backtest de cada variante × cada salida (12 × 3 = 36 por instrumento) en toda la ventana, con los costos indicados.
+2. Para cada resultado: número de operaciones, R medio, % de aciertos, drawdown máximo, resultado walk-forward y Deflated Sharpe, **contando 36 pruebas por instrumento**.
+3. Descomposición por régimen, por sesión y por MFE/MAE (para validar dónde conviene el objetivo).
+4. Descartar toda combinación con **menos de 200 operaciones** o que no mantenga el signo en la segunda mitad.
+
+## Pendiente de definir por el dueño del bot
+
+- **Riesgo por operación en USD.** En una prueba de 60 días, el stop mediano en MNQ fue de ~98 pts ($196 por contrato), demasiado ancho para un riesgo chico. Con el riesgo elegido se decide si hace falta un tope de stop (por ejemplo, saltar la operación si 1 contrato ya supera el riesgo).
+- **Comisiones reales** del broker (NinjaTrader), en lugar de los $0.50 por lado supuestos.
+
+## Solapamiento con estrategias que ya existen en TraderOS
+
+Antes de crear, conviene comparar con las que ya tienes guardadas:
+`NQ-02 ORB 5m objetivo 3R`, `NQ-03 VWAP Trend`, `NQ 18:00 ET range breakout`, `MGC sweep reclaim A (sin filtro)`, `MNQ liquidity sweep with trend score`, `NY open VWAP reversal MNQ`, `NY open VWAP momentum continuation`, `MNQ small gap fade`, `MGC Bogota 7pm running-range breakout`.
+Las familias A, B, C y D de arriba se parecen a varias de ellas. Si ya tienen resultados, no hace falta rehacerlas.
