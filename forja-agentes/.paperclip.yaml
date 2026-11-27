@@ -1,0 +1,30 @@
+schema: paperclip/v1
+# Presupuestos mensuales iniciales en céntimos (USD). Total: 34.000 = 340 USD/mes.
+# Son valores de arranque conservadores; súbelos solo con evidencia de ingresos.
+agents:
+  ceo:
+    budgetMonthlyCents: 1500
+  cto:
+    budgetMonthlyCents: 2500
+  cpo:
+    budgetMonthlyCents: 1500
+  cmo:
+    budgetMonthlyCents: 1500
+  coo:
+    budgetMonthlyCents: 2000
+  solutions-architect:
+    budgetMonthlyCents: 3000
+  agent-builder:
+    budgetMonthlyCents: 6000
+  agent-qa:
+    budgetMonthlyCents: 3000
+  market-researcher:
+    budgetMonthlyCents: 3000
+  product-creator:
+    budgetMonthlyCents: 4000
+  content-marketer:
+    budgetMonthlyCents: 2500
+  sales-outbound:
+    budgetMonthlyCents: 2000
+  customer-success:
+    budgetMonthlyCents: 1500

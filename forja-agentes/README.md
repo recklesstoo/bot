@@ -22,6 +22,7 @@ graph TD
 | Agentes | 13 |
 | Equipos | 4 (`agentes-ia`, `productos-digitales`, `crecimiento`, `operaciones`) |
 | Skills | 9 |
+| Catálogo inicial | 5 candidatos sin validar en `catalogo/candidatos.md` |
 
 ### Agentes
 
@@ -65,7 +66,7 @@ Si el `--dry-run` es correcto, repite el comando sin `--dry-run`.
 
 ## Antes de usarla en serio
 
-- Falta añadir **presupuestos por agente** y las **herramientas reales** (CRM, correo, tienda de productos, pasarela de pago). Se configuran en Paperclip al importar, no en este paquete.
+- Los **presupuestos por agente** están en `.paperclip.yaml` (340 USD/mes en total, valores de arranque). Faltan las **herramientas reales** (CRM, correo, tienda de productos, pasarela de pago). Se configuran en Paperclip al importar, no en este paquete.
 - Los contratos tipo, términos de uso y tratamiento de datos (RGPD) deben revisarlos un abogado y un asesor humanos.
 - Los márgenes y umbrales son valores iniciales razonables, no datos de mercado: ajústalos con tus costes reales.
 - Esta plantilla **no se ha probado con `paperclipai company import`** todavía.
