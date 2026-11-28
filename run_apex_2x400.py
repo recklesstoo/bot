@@ -7,29 +7,10 @@ import numpy as np
 
 from fund import evalsim as ev
 from fund.apex import apex_50k_eod
+from fund.synth import day_pool
 
-SESSIONS, N, COST = 21, 5000, 4.0
+SESSIONS, N, COST = 21, 5000, 4.0   # COST: USD por operación (comisión + deslizamiento)
 prof = apex_50k_eod(dd=2000, min_days=1, max_days=SESSIONS)
-
-
-def day_pool(p, risk=400.0, rr=2.0, trades=2, rule="always", n=3000, seed=21):
-    """Un elemento por día. rule: 'always' toma siempre la 2ª; 'after_win' solo si la 1ª ganó."""
-    rng = np.random.default_rng(seed)
-    win, loss = rr * risk, risk
-    pnl, mae, mfe = np.zeros(n), np.zeros(n), np.zeros(n)
-    for i in range(n):
-        bal = lo = hi = 0.0
-        for k in range(trades):
-            w = rng.random() < p
-            tp = (win - COST) if w else (-loss - COST)
-            tm = -0.5 * loss if w else -loss
-            tf = win if w else 0.5 * loss
-            hi, lo = max(hi, bal + tf), min(lo, bal + tm)
-            bal += tp
-            if rule == "after_win" and not w:
-                break
-        pnl[i], mae[i], mfe[i] = bal, lo, hi
-    return ev.DayPool(pnl, mae, mfe, np.ones(n, bool))
 
 
 def run(pool):

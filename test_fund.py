@@ -321,3 +321,12 @@ def test_apex_profile_is_blocked_and_unverified():
     assert p.evaluation.dd_type == DDType.TRAILING_EOD_LIVE and p.copier_allowed is False
     assert (p.evaluation.max_drawdown, p.evaluation.profit_target, p.evaluation.max_days) == (2000.0, 3000.0, 21)
     assert apex_50k_eod(dd=2500, min_days=7, max_days=21).evaluation.max_drawdown == 2500
+
+
+def test_synth_day_pool_shapes_and_expectancy():
+    from fund.synth import day_pool
+    p = day_pool(0.5, risk=400, rr=2.0, trades=2, n=4000, seed=1)
+    assert len(p) == 4000 and (p.mae <= 0).all() and (p.mfe >= 0).all()
+    assert p.pnl.mean() == pytest.approx(2 * (0.5 * 796 - 0.5 * 404), abs=40)       # 2 operaciones por día
+    stop = day_pool(0.4, trades=2, rule="after_win", n=4000, seed=2)
+    assert stop.pnl.min() >= -2 * 404 and stop.pnl.min() <= -404                      # tras perder, el día termina
