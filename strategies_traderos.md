@@ -88,26 +88,32 @@ Solo se evalúa en los **primeros 60 minutos** de la sesión. Stop de ambos lado
 
 ---
 
-## Familia E: tendencia por liquidez (ruptura sin entrada, retroceso y objetivo 2 × retroceso)
+## Familia E: tendencia por liquidez (acumulación, ruptura sin entrada, retroceso y objetivo 2 × retroceso)
 
-Rango = primeras 30 min (6 barras). **Salida propia (no usa los 3 modelos):** stop = mínimo del retroceso − 1 tick (máximo + 1 tick en cortos) y objetivo = cierre de la barra de señal + **2 × tamaño del retroceso**. Sin trailing ni escalado. Cierre forzado al final de la sesión.
+**Rango = acumulación premarket.** Ventana de los **90 minutos previos a la apertura de la sesión** (MNQ 08:00–09:30 ET, MGC 06:50–08:20 ET). Alto = máximo de la ventana, bajo = mínimo. **Solo es una acumulación válida si su ancho ≤ 0.8 × la mediana del ancho de esa misma ventana en los 20 días anteriores** (mínimo 5 días). Si no está comprimida, ese día no se opera.
 
-1. **Sesgo del rango:** largo si al menos el **60%** de los cierres del rango están por encima de su punto medio, corto si como mucho el **40%**. En otro caso, ese día no se opera.
-2. **Ruptura (no se entra):** la primera barra, dentro de los 90 min siguientes al rango, que **cierra fuera del rango a favor del sesgo**. Si antes cierra fuera del lado contrario, ese día no se opera.
-3. **Impulso y retroceso:** tras la ruptura se sigue el extremo del impulso (máximo para largos, mínimo para cortos). Cada vez que hace un nuevo extremo, el retroceso se reinicia. El **tamaño del retroceso R_ret** = extremo del impulso − mínimo del retroceso (máximo, en cortos).
+**Salida propia (no usa los 3 modelos):** stop = mínimo del retroceso − 1 tick (máximo + 1 tick en cortos) y objetivo = cierre de la barra de señal + **2 × tamaño del retroceso**. Sin trailing ni escalado. Cierre forzado al final de la sesión.
+
+1. **Sesgo de la acumulación:** largo si al menos el **60%** de los cierres de la ventana están por encima de su punto medio, corto si como mucho el **40%**. En otro caso, ese día no se opera.
+2. **Ruptura (no se entra):** la primera barra de la sesión regular, dentro de los **90 min** siguientes a la apertura, que **cierra fuera de la acumulación a favor del sesgo**. Si antes cierra fuera del lado contrario, ese día no se opera.
+3. **Impulso y retroceso:** tras la ruptura se sigue el extremo del impulso (máximo para largos, mínimo para cortos). Cada vez que hace un nuevo extremo, el retroceso se reinicia. **R_ret** = extremo del impulso − mínimo del retroceso (máximo, en cortos).
 4. **Retroceso mínimo:** R_ret ≥ máx(2 ticks, 0.3 ATR).
 5. **Gatillo:** una barra que **toca el nivel**, **cierra del lado de la tendencia del nivel** y **cierra en el sentido de la tendencia respecto a su apertura**. Hasta 60 min antes del cierre.
 
-**E1 `LIQ_edge`:** nivel = **borde roto del rango** (máximo del rango en largos, mínimo en cortos). Es el retesteo del nivel de liquidez que se tomó.
+**E1 `LIQ_pre_edge`:** nivel = **borde roto de la acumulación** (alto en largos, bajo en cortos). Es el retesteo del nivel de liquidez que se tomó.
 
-**E2 `LIQ_half`:** nivel = **50% del impulso**, donde el impulso va del borde roto al extremo.
+**E2 `LIQ_pre_half`:** nivel = **50% del impulso**, donde el impulso va del borde roto al extremo.
 
-**E3 `LIQ_vwap`:** nivel = **VWAP de sesión** de la barra de señal.
+**E3 `LIQ_pre_vwap`:** nivel = **VWAP de sesión** de la barra de señal.
+
+**Referencia (misma lógica, rango distinto):** `LIQ_edge`, `LIQ_half` y `LIQ_vwap` usan como rango los **primeros 30 minutos de la sesión** en vez de la acumulación premarket (sin filtro de compresión). Sirven para comparar si la acumulación premarket aporta algo.
+
+**Aviso de muestra:** en 60 días de Yahoo, la acumulación premarket generó solo 1 o 2 señales por variante. Se necesita la historia larga de TraderOS, y aun así puede quedar por debajo de 200 operaciones. Si pasa, no se concluye nada y se estudia si aflojar la compresión (por ejemplo ≤ 1.0 × la mediana), contando eso como una prueba más.
 
 ## Qué pedir a TraderOS
 
-1. Backtest de cada variante × cada salida (familias A-D: 12 × 3 = 36; familia E: 3 con su salida propia; 39 en total por instrumento) en toda la ventana, con los costos indicados.
-2. Para cada resultado: número de operaciones, R medio, % de aciertos, drawdown máximo, resultado walk-forward y Deflated Sharpe, **contando 39 pruebas por instrumento**.
+1. Backtest de cada variante × cada salida (familias A-D: 12 × 3 = 36; familia E: 6 con su salida propia; 42 en total por instrumento) en toda la ventana, con los costos indicados.
+2. Para cada resultado: número de operaciones, R medio, % de aciertos, drawdown máximo, resultado walk-forward y Deflated Sharpe, **contando 42 pruebas por instrumento**.
 3. Descomposición por régimen, por sesión y por MFE/MAE (para validar dónde conviene el objetivo).
 4. Descartar toda combinación con **menos de 200 operaciones** o que no mantenga el signo en la segunda mitad.
 

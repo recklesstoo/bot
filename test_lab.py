@@ -101,3 +101,16 @@ def test_abs_target_exit():
     g = with_atr(make_session([100, 100, 100, 100, 103, 105, 106, 106, 106, 106]))
     r, why, entry, R = lab.simulate_trade(g, 2, 1, 98.0, "abs_target", "MNQ", target=105.0)
     assert why == "target" and abs(r - (2.5 - cost_r(R))) < 1e-9
+
+
+def test_liq_pullback_premarket_accumulation():
+    path = [103, 106, 104, 102, 101, 102.5] + [103] * 20     # ya rompió al abrir; retesteo del borde
+    g = with_atr(make_session(path))
+    c = dict(tick=0.25, end_min=390, pre_hi=101.25, pre_lo=99.75, pre_w=1.5, pre_med=3.0, pre_up=0.67)
+    sig = lab.liq_pullback(g, c, "edge", src="pre")
+    assert sig and sig["side"] == 1 and sig["k"] == 5
+    assert abs(sig["stop"] - 100.5) < 1e-9 and abs(sig["target"] - 113.5) < 1e-9
+    # sin compresión (ancho > 0.8 x mediana) no hay acumulación -> no se opera
+    assert lab.liq_pullback(g, dict(c, pre_w=2.9), "edge", src="pre") is None
+    # sin datos premarket -> no se opera
+    assert lab.liq_pullback(g, dict(tick=0.25, end_min=390), "edge", src="pre") is None

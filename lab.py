@@ -48,6 +48,27 @@ def prepare(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
     return d
 
 
+
+PRE_MIN = 90   # ventana de acumulación previa a la apertura (minutos)
+
+
+def _premarket_stats(d: pd.DataFrame, symbol: str) -> pd.DataFrame:
+    """Rango de la ventana premarket de cada sesión: extremos, ancho, sesgo y ancho mediano previo."""
+    (oh, om), _ = SESSION[symbol]
+    o = oh * 60 + om
+    t = d.index.hour * 60 + d.index.minute
+    p = d[(~d["rth"]) & (t >= o - PRE_MIN) & (t < o)]
+    rows = {}
+    for day, g in p.groupby("oday"):
+        if len(g) < 0.8 * PRE_MIN // BAR_MIN:
+            continue
+        hi, lo = g["high"].max(), g["low"].min()
+        rows[day] = dict(pre_hi=hi, pre_lo=lo, pre_w=hi - lo, pre_up=(g["close"] > (hi + lo) / 2).mean())
+    out = pd.DataFrame.from_dict(rows, orient="index")
+    if not out.empty:
+        out["pre_med"] = out["pre_w"].shift(1).rolling(20, min_periods=5).median()
+    return out
+
 def _day_context(d: pd.DataFrame, symbol: str) -> dict:
     sess = d[d["rth"]].groupby("rday").agg(high=("high", "max"), low=("low", "min"))
     on = d[~d["rth"]].groupby("oday").agg(onh=("high", "max"), onl=("low", "min"))
@@ -56,6 +77,9 @@ def _day_context(d: pd.DataFrame, symbol: str) -> dict:
     ctx = pd.DataFrame(index=sess.index)
     ctx["pdh"], ctx["pdl"] = sess["high"].shift(1), sess["low"].shift(1)
     ctx = ctx.join(on[["onh", "onl", "on_med"]])
+    pm = _premarket_stats(d, symbol)
+    if not pm.empty:
+        ctx = ctx.join(pm)
     return ctx.to_dict("index")
 
 
@@ -143,8 +167,11 @@ def sweep(g, c, min_depth_atr=0.0, rvol_min=None):
 
 
 
-def liq_pullback(g, c, level="edge", range_min=30):
-    """Rango de apertura -> sesgo -> ruptura (no se entra) -> retroceso a un nivel -> entrada.
+def liq_pullback(g, c, level="edge", range_min=30, src="open30"):
+    """Rango/acumulación -> sesgo -> ruptura (no se entra) -> retroceso a un nivel -> entrada.
+
+    rango : src='pre'    acumulación de los 90 min previos a la apertura (ancho <= 0.8 x mediana 20d)
+            src='open30' primeros 30 min de la sesión (referencia).
 
     sesgo : >=60% de los cierres del rango en la mitad superior (largo) o inferior (corto).
     ruptura: primera barra que cierra fuera del rango A FAVOR del sesgo; si cierra primero
@@ -154,13 +181,19 @@ def liq_pullback(g, c, level="edge", range_min=30):
     R     : tamaño del retroceso (extremo del impulso - mínimo del retroceso).
     Stop  : mínimo del retroceso - 1 tick.  Objetivo: cierre de la señal + 2R.
     """
-    nb = range_min // BAR_MIN
-    if len(g) <= nb + 4:
-        return None
-    hi, lo = g["high"].iloc[:nb].max(), g["low"].iloc[:nb].min()
-    if hi <= lo:
-        return None
-    share_up = (g["close"].iloc[:nb] > (hi + lo) / 2).mean()
+    if src == "pre":      # acumulación premarket, válida solo si está comprimida
+        hi, lo, w, med, share_up = (c.get(k, np.nan) for k in ("pre_hi", "pre_lo", "pre_w", "pre_med", "pre_up"))
+        if not np.all(np.isfinite([hi, lo, w, med, share_up])) or hi <= lo or w > 0.8 * med:
+            return None
+        nb = 0
+    else:                 # rango de los primeros range_min minutos de la sesión
+        nb = range_min // BAR_MIN
+        if len(g) <= nb + 4:
+            return None
+        hi, lo = g["high"].iloc[:nb].max(), g["low"].iloc[:nb].min()
+        if hi <= lo:
+            return None
+        share_up = (g["close"].iloc[:nb] > (hi + lo) / 2).mean()
     s = 1 if share_up >= 0.6 else (-1 if share_up <= 0.4 else 0)
     if s == 0:
         return None
@@ -209,6 +242,9 @@ SPECS = {
     "ON_break":          lambda g, c: on_break(g, c, "break"),
     "ON_compressed":     lambda g, c: on_break(g, c, "break", compressed=True),
     "ON_retest":         lambda g, c: on_break(g, c, "retest"),
+    "LIQ_pre_edge":      lambda g, c: liq_pullback(g, c, "edge", src="pre"),
+    "LIQ_pre_half":      lambda g, c: liq_pullback(g, c, "half", src="pre"),
+    "LIQ_pre_vwap":      lambda g, c: liq_pullback(g, c, "vwap", src="pre"),
     "LIQ_edge":          lambda g, c: liq_pullback(g, c, "edge"),
     "LIQ_half":          lambda g, c: liq_pullback(g, c, "half"),
     "LIQ_vwap":          lambda g, c: liq_pullback(g, c, "vwap"),
