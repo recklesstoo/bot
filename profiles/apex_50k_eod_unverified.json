@@ -1,0 +1,28 @@
+{
+  "firm": "Apex Trader Funding",
+  "name": "50K EOD (DD $2,000, mín 1 día(s), límite ninguno)",
+  "evaluation": {
+    "start_balance": 50000,
+    "profit_target": 3000,
+    "max_drawdown": 2000.0,
+    "dd_type": "trailing_eod_live",
+    "dd_locks_at_start": true,
+    "daily_loss_limit": null,
+    "daily_loss_fails": false,
+    "min_trading_days": 1,
+    "max_days": null,
+    "consistency_pct": null,
+    "max_contracts": null
+  },
+  "funded": null,
+  "eval_fee": null,
+  "activation_fee": null,
+  "monthly_fee": null,
+  "automation_allowed": null,
+  "copier_allowed": false,
+  "news_restricted": null,
+  "verified": false,
+  "verified_on": null,
+  "source_url": "https://apextraderfunding.com/help-center/eod-accounts/eod-evaluations/; https://apextraderfunding.com/help-center/getting-started/prohibited-activities/",
+  "notes": "SIN VERIFICAR. Ver docstring de fund/apex.py: las fuentes se contradicen. Costos y fase fondeada no cargados."
+}

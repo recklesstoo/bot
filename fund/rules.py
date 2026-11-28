@@ -16,6 +16,7 @@ from typing import Optional
 class DDType(str, Enum):
     TRAILING_INTRADAY = "trailing_intraday"   # el umbral sube con el máximo, incluso no realizado
     TRAILING_EOD = "trailing_eod"             # el umbral sube con el máximo de cierres diarios
+    TRAILING_EOD_LIVE = "trailing_eod_live"   # el umbral sube SOLO con cierres diarios, pero se vigila durante la sesión
     STATIC = "static"                         # umbral fijo respecto al saldo inicial
 
 

@@ -304,3 +304,19 @@ def test_pool_uncertainty_degenerate_and_wide():
     noisy = ev.DayPool(rng.normal(20, 400, 40), np.minimum(rng.normal(-200, 100, 40), 0), np.maximum(rng.normal(200, 100, 40), 0), np.ones(40, bool))
     u2 = ev.pass_prob_uncertainty(noisy, rules(), n_outer=40, n_inner=60)
     assert u2["p95"] - u2["p05"] > 0.1                      # con 40 días, la muestra pesa mucho
+
+
+def test_eod_live_checks_intraday_but_trails_only_on_closes():
+    r = rules(dd_type=DDType.TRAILING_EOD_LIVE, profit_target=99_999)
+    assert run([(100, -3000, 100)], r)[0] == ev.FAIL                  # el umbral de cierre se vigila durante la sesión
+    seq = [(100, 0, 2500), (-1000, -2400, 0)]                         # día 1 subió +2500 intradía y cerró +100
+    assert run(seq, r)[0] == ev.TIMEOUT                               # umbral día 2 = 50100-2500 = 47600; mínimo 47700
+    assert run(seq, rules(dd_type=DDType.TRAILING_INTRADAY, profit_target=99_999))[0] == ev.FAIL   # el intradía sí sube con el pico
+
+
+def test_apex_profile_is_blocked_and_unverified():
+    from fund.apex import apex_50k_eod
+    p = apex_50k_eod()
+    assert not p.verified and execution_blockers(p)
+    assert p.evaluation.dd_type == DDType.TRAILING_EOD_LIVE and p.copier_allowed is False
+    assert apex_50k_eod(dd=2500, min_days=7, max_days=21).evaluation.max_drawdown == 2500
