@@ -350,3 +350,28 @@ def test_dukascopy_parser_and_resample():
     assert len(m5) == 2 and m5.iloc[0].open == 2900.0 and m5.iloc[0].close == 2901.0 and m5.iloc[0].volume == 30.0
     assert dk.day_url("XAUUSD", date(2025, 2, 5)).endswith("/XAUUSD/2025/01/05/BID_candles_min_1.bi5")   # mes base 0
     assert dk.parse_candles(b"", date(2025, 2, 5), 1000.0).empty
+
+
+def test_dukascopy_cache_retry_and_saturday_skip(tmp_path, monkeypatch):
+    import lzma
+    import struct
+    import urllib.error
+    from datetime import date
+    import dukascopy as dk
+    calls = []
+    good = lzma.compress(struct.pack(">IIIIIf", 0, 2900000, 2900500, 2899800, 2900700, 1.0))
+
+    def fake(sym, day, timeout=30):
+        calls.append(day)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError("u", 429, "Too Many Requests", {}, None)
+        return good if day.weekday() != 6 else b""
+    monkeypatch.setattr(dk, "_download", fake)
+    sleeps = []
+    df = dk.fetch_range("XAUUSD", date(2025, 2, 5), date(2025, 2, 10), cache_dir=tmp_path, pause=0, sleep=sleeps.append)
+    assert 15.0 in sleeps                                              # esperó tras el 429
+    assert date(2025, 2, 8) not in calls                                # sábado: no se pide
+    assert len(df) == 4                                                 # mié, jue, vie, lun (domingo vacío)
+    n = len(calls)
+    dk.fetch_range("XAUUSD", date(2025, 2, 5), date(2025, 2, 10), cache_dir=tmp_path, pause=0, sleep=sleeps.append)
+    assert len(calls) == n                                              # todo salió de la caché

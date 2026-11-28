@@ -7,9 +7,11 @@ Formato diario: https://datafeed.dukascopy.com/datafeed/{SIMBOLO}/{AAAA}/{MM-1}/
 """
 import lzma
 import struct
+import time
 import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import pandas as pd
 
@@ -33,16 +35,57 @@ def parse_candles(raw: bytes, day: date, scale: float) -> pd.DataFrame:
     return df[["open", "high", "low", "close", "volume"]]
 
 
-def fetch_day(sym: str, day: date, timeout: int = 30) -> pd.DataFrame:
+def _download(sym: str, day: date, timeout: int = 30) -> bytes | None:
+    """Bytes crudos del día; b'' si no hay datos (404); lanza si hay error de red."""
     req = urllib.request.Request(day_url(sym, day), headers={"User-Agent": "Mozilla/5.0"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            raw = r.read()
+            return r.read()
     except urllib.error.HTTPError as e:
         if e.code == 404:
-            return pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
+            return b""
         raise
-    return parse_candles(raw, day, SCALE[sym])
+
+
+def download_with_retry(sym: str, day: date, tries: int = 6, sleep=time.sleep) -> bytes:
+    """Dukascopy limita la frecuencia (429) y el proxy a veces corta la conexión: reintenta con espera creciente."""
+    for k in range(tries):
+        try:
+            return _download(sym, day)
+        except urllib.error.HTTPError as e:
+            wait = 15.0 * (k + 1) if e.code == 429 else 5.0 * (k + 1)
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            wait = 5.0 * (k + 1)
+        if k == tries - 1:
+            raise RuntimeError(f"{sym} {day}: sin respuesta tras {tries} intentos")
+        sleep(wait)
+
+
+def fetch_range(sym: str, start: date, end: date, cache_dir: str | Path = "data/dukascopy", pause: float = 1.2,
+                sleep=time.sleep, log=None) -> pd.DataFrame:
+    """Velas de 1 min entre start y end (incluidos). Guarda los bytes crudos de cada día en caché (vacío = sin datos)
+    y no vuelve a pedir lo ya descargado. Salta los sábados."""
+    cdir = Path(cache_dir) / sym
+    cdir.mkdir(parents=True, exist_ok=True)
+    frames, d = [], start
+    while d <= end:
+        if d.weekday() != 5:
+            f = cdir / f"{d.isoformat()}.bi5"
+            if not f.exists():
+                f.write_bytes(download_with_retry(sym, d, sleep=sleep))
+                sleep(pause)
+                if log and d.day == 1:
+                    log(f"{sym} {d}")
+            raw = f.read_bytes()
+            if raw:
+                frames.append(parse_candles(raw, d, SCALE[sym]))
+        d += timedelta(days=1)
+    return pd.concat(frames) if frames else pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
+
+
+def fetch_day(sym: str, day: date) -> pd.DataFrame:
+    raw = download_with_retry(sym, day)
+    return parse_candles(raw, day, SCALE[sym]) if raw else pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
 
 
 def resample(df1m: pd.DataFrame, rule: str = "5min") -> pd.DataFrame:
