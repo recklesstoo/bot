@@ -375,3 +375,21 @@ def test_dukascopy_cache_retry_and_saturday_skip(tmp_path, monkeypatch):
     n = len(calls)
     dk.fetch_range("XAUUSD", date(2025, 2, 5), date(2025, 2, 10), cache_dir=tmp_path, pause=0, sleep=sleeps.append)
     assert len(calls) == n                                              # todo salió de la caché
+
+
+def test_dukascopy_hourly_month_parse_and_cache(tmp_path, monkeypatch):
+    import lzma
+    import struct
+    import dukascopy as dk
+    recs = [(0, 2062688, 2062688, 2062688, 2062688, 0.0), (3600, 2062700, 2063000, 2062500, 2063100, 1.5)]
+    raw = lzma.compress(b"".join(struct.pack(">IIIIIf", *r) for r in recs))
+    df = dk.parse_hour_month(raw, 2024, 1, 1000.0)
+    assert len(df) == 2 and str(df.index[1]) == "2024-01-01 01:00:00+00:00" and df.iloc[1].high == 2063.1
+    assert dk.hour_url("XAUUSD", 2024, 1).endswith("/XAUUSD/2024/00/BID_candles_hour_1.bi5")      # mes base 0
+    calls = []
+    monkeypatch.setattr(dk, "download_hour_month", lambda sym, y, m, sleep=None: calls.append((y, m)) or raw)
+    out = dk.fetch_hourly("XAUUSD", (2024, 1), (2024, 3), cache_dir=tmp_path)
+    assert calls == [(2024, 1), (2024, 2), (2024, 3)] and len(out) == 6
+    dk.fetch_hourly("XAUUSD", (2024, 1), (2024, 3), cache_dir=tmp_path)
+    assert len(calls) == 3                                                                           # segunda vez, todo de caché
+    assert len(dk.fetch_hourly("XAUUSD", (2024, 1), (2024, 4), cache_dir=tmp_path, download_missing=False)) == 6

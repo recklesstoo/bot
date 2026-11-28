@@ -102,3 +102,58 @@ def load_cached(sym: str, start: date, end: date, cache_dir: str | Path = "data/
             frames.append(parse_candles(f.read_bytes(), d, SCALE[sym]))
         d += timedelta(days=1)
     return pd.concat(frames) if frames else pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
+
+
+# ----------------------------------------------------------------------------- velas de 1 hora (un archivo por mes)
+HOUR_URL = "https://datafeed.dukascopy.com/datafeed/{sym}/{y}/{m:02d}/BID_candles_hour_1.bi5"
+
+
+def hour_url(sym: str, year: int, month: int) -> str:
+    return HOUR_URL.format(sym=sym, y=year, m=month - 1)          # el mes va en base 0
+
+
+def parse_hour_month(raw: bytes, year: int, month: int, scale: float) -> pd.DataFrame:
+    """Un archivo = un mes de velas de 1 hora; el offset está en segundos desde el inicio del mes (UTC)."""
+    data = lzma.decompress(raw) if raw else b""
+    rows = [struct.unpack(">IIIIIf", data[i * 24:(i + 1) * 24]) for i in range(len(data) // 24)]
+    base = datetime(year, month, 1, tzinfo=timezone.utc)
+    idx = [base + timedelta(seconds=r[0]) for r in rows]
+    df = pd.DataFrame({"open": [r[1] / scale for r in rows], "close": [r[2] / scale for r in rows],
+                       "low": [r[3] / scale for r in rows], "high": [r[4] / scale for r in rows],
+                       "volume": [float(r[5]) for r in rows]}, index=pd.DatetimeIndex(idx))
+    return df[["open", "high", "low", "close", "volume"]]
+
+
+def download_hour_month(sym: str, year: int, month: int, tries: int = 15, sleep=time.sleep, timeout: int = 30) -> bytes:
+    req = urllib.request.Request(hour_url(sym, year, month), headers={"User-Agent": "Mozilla/5.0"})
+    for k in range(tries):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return b""
+            wait = min(20.0 * (k + 1), 90.0) if e.code == 429 else min(10.0 * (k + 1), 60.0)
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            wait = min(10.0 * (k + 1), 60.0)
+        if k == tries - 1:
+            raise RuntimeError(f"{sym} {year}-{month:02d}: sin respuesta tras {tries} intentos")
+        sleep(wait)
+
+
+def fetch_hourly(sym: str, start: tuple[int, int], end: tuple[int, int], cache_dir: str | Path = "data/dukascopy",
+                 sleep=time.sleep, log=None, download_missing: bool = True) -> pd.DataFrame:
+    """Velas de 1 h entre (año, mes) inicial y final, ambos incluidos. Caché por mes; reanuda donde se quedó."""
+    cdir = Path(cache_dir) / sym
+    cdir.mkdir(parents=True, exist_ok=True)
+    frames, (y, m) = [], start
+    while (y, m) <= end:
+        f = cdir / f"hour_{y}-{m:02d}.bi5"
+        if not f.exists() and download_missing:
+            f.write_bytes(download_hour_month(sym, y, m, sleep=sleep))
+            if log:
+                log(f"{sym} {y}-{m:02d} listo")
+        if f.exists() and f.stat().st_size:
+            frames.append(parse_hour_month(f.read_bytes(), y, m, SCALE[sym]))
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return pd.concat(frames) if frames else pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
