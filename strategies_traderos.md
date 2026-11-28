@@ -3,6 +3,38 @@
 Cada bloque está escrito para pegarlo tal cual en el chat de TraderOS ("crea esta estrategia: …").
 La lógica es la misma de `lab.py`. Todas las horas son **America/New_York (ET)**.
 
+## Configuración para Apex 50K EOD (reemplaza la regla anterior de $200 y 1 operación al día)
+
+Objetivo del plan: **$3.000 en la evaluación y luego $3.000 en la cuenta fondeada**. Datos dados por el dueño: drawdown
+$2.000, evaluación de 1 mes (~21 sesiones), precio $189, 1 o 2 operaciones al día permitidas. Reglas sin verificar contra Apex.
+
+- **Riesgo por operación $400, hasta 2 operaciones al día** (de variantes distintas y sin solaparse en el tiempo).
+  `contratos = floor(400 / (R_puntos × valor_punto))`, tope 10 contratos; si da 0, no se opera (MNQ: stop ≤ 200 pts; MGC: ≤ 40 pts).
+  `scale` exige al menos 2 contratos.
+- **Salidas a probar sobre cada estrategia:** `fixed2R`, **`fixed3R`** (objetivo 3R), `scale` y `trail`.
+  El listón (simulación sintética): con 2 op/día y objetivo 3R bastan ~40% de aciertos para aprobar con ~75%.
+- **Drawdown EOD de Apex:** el umbral sube solo con los cierres diarios y se vigila durante la sesión.
+  Hace falta registrar de cada operación el **peor y el mejor punto (MAE y MFE) en dólares**.
+- **Qué pedir a TraderOS por estrategia:** exportar las operaciones con `day, entry_time, exit_time, pnl_usd, mae_usd, mfe_usd`
+  (con el tamaño de $400). El plan de `setups` de TraderOS toma una sola operación por día; para 2 al día, exportar cada
+  estrategia por separado y combinarlas con nuestro simulador (`run_fund_sim.py csv`).
+
+### Preselección con Yahoo (60 días, ~50 sesiones; son HIPÓTESIS, no resultados)
+
+Ninguna combinación supera la corrección por ~52 pruebas (|t| ≥ 3.3). Se eligieron por ser positivas en las dos mitades de la muestra.
+El selector que solo usa el pasado obtuvo R medio +0.16 (MNQ) y +0.01 (MGC): lo que parece mejor en la muestra completa no se sostiene.
+
+| Prioridad | Instrumento | Estrategia | Salidas | Muestra (Yahoo) |
+|---|---|---|---|---|
+| 1 | MGC | B2 `VWAP_band` | fixed2R, fixed3R, scale, trail | n=43, +0.45R, t=2.1, ambas mitades > 0 |
+| 2 | MGC | A1 `ORB15_break` | scale, trail | n=33-41, +0.31R, t=1.6 |
+| 3 | MNQ | A3 `ORB15_retest` | trail, fixed3R | n=31, +0.84R (trail), t=1.2 |
+| 4 | MGC | E `LIQ_edge` (liquidez, retroceso al borde) | objetivo 2 × retroceso | n=18, +0.60R, t=1.2 |
+
+**Descartar por ahora en MNQ:** `VWAP_touch`, `VWAP_dry` y `SWEEP_*` (R medio negativo, algunos con |t| ≥ 3.3 en contra).
+En MGC casi todas las variantes salieron positivas en este tramo: puede ser el régimen alcista del oro y no ventaja propia,
+así que lo decisivo es la historia larga (2016 en adelante) y el walk-forward en TraderOS.
+
 ## Parámetros comunes (pegar con cada estrategia)
 
 - **Instrumento y barras:** MNQ o MGC, barras de **5 minutos**. Una estrategia por instrumento.
@@ -15,7 +47,7 @@ La lógica es la misma de `lab.py`. Todas las horas son **America/New_York (ET)*
 - **Operaciones largas y cortas** (simétricas), salvo que se indique lo contrario.
 - **Se descarta la operación** si el stop queda a menos de 2 ticks de la entrada.
 - **Ventana de backtest:** MNQ 2019-05-05 a hoy. MGC 2016-01-03 a hoy. Validación walk-forward con 70% de entrenamiento y 4 folds, y reportar Deflated Sharpe.
-- **Riesgo (regla del dueño): máximo 1 operación por día y máximo $200 de riesgo por operación, en micros.**
+- **(Sustituida por la configuración Apex de arriba: $400 y hasta 2 op/día.)** Regla anterior: máximo 1 operación por día y $200 por operación, en micros.
   - `contratos = floor(200 / (R_puntos × valor_punto))`, valor del punto MNQ $2 y MGC $10, **tope de 10 contratos**.
   - Si da **0 contratos** (1 contrato ya arriesga más de $200), **la operación se descarta**: MNQ con R > 100 pts, MGC con R > 20 pts.
   - La salida **`scale` exige al menos 2 contratos** (cierra el 50% a +1R). Con 1 contrato se descarta; las otras salidas sí valen con 1.
@@ -36,7 +68,7 @@ La lógica es la misma de `lab.py`. Todas las horas son **America/New_York (ET)*
 
 Sea **R = |entrada − stop|** en puntos.
 
-1. **fixed2R:** stop inicial, objetivo en entrada ± 2R.
+1. **fixed2R / fixed3R:** stop inicial, objetivo en entrada ± 2R (o ± 3R).
 2. **scale:** al llegar a +1R cierra el **50%**, mueve el stop del resto a la entrada (breakeven) y lo deja correr con trailing de **2 ATR** desde el máximo favorable.
 3. **trail:** stop inicial. Cuando el precio llega a +1R, activa un trailing de **2 ATR** desde el máximo favorable. Sin objetivo fijo.
 

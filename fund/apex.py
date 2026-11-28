@@ -22,12 +22,17 @@ SOURCES = [
 ]
 
 
-def apex_50k_eod(dd: float = 2000.0, min_days: int = 1, max_days: int | None = 21) -> FirmProfile:
+def apex_50k_eod(dd: float = 2000.0, min_days: int = 1, max_days: int | None = 21,
+                 funded_target: float = 3000.0, funded_consistency: float | None = 50.0) -> FirmProfile:
     ev = PhaseRules(start_balance=50_000, profit_target=3_000, max_drawdown=dd, dd_type=DDType.TRAILING_EOD_LIVE,
                     dd_locks_at_start=True, min_trading_days=min_days, max_days=max_days)
+    # Fase fondeada: objetivo de $3.000 dado por el dueño. Drawdown igual al de la evaluación (SUPUESTO) y consistencia
+    # del 50% (de una sola guía; sin verificar). Sin límite de tiempo.
+    fu = PhaseRules(start_balance=50_000, profit_target=funded_target, max_drawdown=dd, dd_type=DDType.TRAILING_EOD_LIVE,
+                    dd_locks_at_start=True, min_trading_days=1, max_days=None, consistency_pct=funded_consistency)
     return FirmProfile(
         firm="Apex Trader Funding", name=f"50K EOD (DD ${dd:,.0f}, mín {min_days} día(s), límite {max_days or 'ninguno'})",
-        evaluation=ev, funded=None, eval_fee=189.0, activation_fee=None, monthly_fee=None,
+        evaluation=ev, funded=fu, eval_fee=189.0, activation_fee=None, monthly_fee=None,
         automation_allowed=None, copier_allowed=False, news_restricted=None,
         verified=False, source_url="; ".join(SOURCES),
         notes="SIN VERIFICAR. Ver docstring de fund/apex.py: las fuentes se contradicen. eval_fee=$189 dado por el dueño "

@@ -36,14 +36,24 @@ class DayPool:
 
 
 def pool_from_trades(trades, all_days) -> DayPool:
-    """trades: DataFrame con day, pnl_usd, mae_usd, mfe_usd (a lo sumo una por día). all_days: todas las sesiones."""
+    """trades: DataFrame con day, pnl_usd, mae_usd, mfe_usd; en orden cronológico dentro del día.
+    Varias operaciones el mismo día se encadenan: la 2ª parte del saldo que dejó la 1ª, así que el peor y el
+    mejor punto del día se miden sobre el recorrido completo. all_days: todas las sesiones (sin operación = 0)."""
     import pandas as pd
-    t = trades.drop_duplicates("day").set_index("day")
     idx = pd.Index(sorted(set(all_days)))
-    t = t.reindex(idx)
-    traded = t["pnl_usd"].notna().to_numpy()
-    f = lambda c: t[c].fillna(0.0).to_numpy(float)
-    return DayPool(f("pnl_usd"), np.minimum(f("mae_usd"), 0.0), np.maximum(f("mfe_usd"), 0.0), traded)
+    pnl, mae, mfe, traded = (np.zeros(len(idx)) for _ in range(3)), None, None, None
+    pnl, mae, mfe, traded = np.zeros(len(idx)), np.zeros(len(idx)), np.zeros(len(idx)), np.zeros(len(idx), bool)
+    pos = {d: i for i, d in enumerate(idx)}
+    for day, g in trades.groupby("day", sort=False):
+        if day not in pos:
+            continue
+        bal = lo = hi = 0.0
+        for row in g.itertuples():
+            lo, hi = min(lo, bal + row.mae_usd), max(hi, bal + row.mfe_usd)
+            bal += row.pnl_usd
+        i = pos[day]
+        pnl[i], mae[i], mfe[i], traded[i] = bal, min(lo, 0.0), max(hi, 0.0), True
+    return DayPool(pnl, mae, mfe, traded)
 
 
 def _threshold(r: PhaseRules, peak: float) -> float:

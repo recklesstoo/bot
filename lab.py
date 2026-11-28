@@ -373,7 +373,7 @@ SPECS = {
     "LIQ_half":          lambda g, c: liq_pullback(g, c, "half"),
     "LIQ_vwap":          lambda g, c: liq_pullback(g, c, "vwap"),
 }
-EXITS = ("fixed2R", "scale", "trail")
+EXITS = ("fixed2R", "fixed3R", "scale", "trail")
 
 
 # ------------------------------------------------------------------ salidas
@@ -381,7 +381,7 @@ def simulate_trade(g, k, side, stop, mode, symbol, target=None, detail=False):
     """Entra en la apertura de la barra k+1. Devuelve (r_neto, motivo, entry, R_puntos) o None.
 
     Reglas (sin discrecionalidad):
-      fixed2R : stop inicial, objetivo 2R.
+      fixed2R / fixed3R : stop inicial, objetivo 2R / 3R.
       scale   : 50% a 1R, stop del resto a breakeven, el resto sigue con trailing 2 ATR.
       trail   : stop inicial; tras +1R, trailing de 2 ATR desde el máximo favorable.
       abs_target : stop inicial y objetivo absoluto `target` (precio) dado por la estrategia.
@@ -404,20 +404,25 @@ def simulate_trade(g, k, side, stop, mode, symbol, target=None, detail=False):
     tgt = None if target is None else s * float(target)
     cur, best, rem, acc, hit1, reason = st, entry, 1.0, 0.0, False, "eod"
     mae, mfe = 0.0, 0.0
+    exit_j = len(g) - 1
     for j in range(e, len(g)):
         mae, mfe = min(mae, (L[j] - entry) / R), max(mfe, (H[j] - entry) / R)
         if L[j] <= cur:
             px = min(O[j], cur)
             acc += rem * (px - entry) / R
             rem, reason = 0.0, ("stop" if not hit1 and cur == st else "be/trail")
+            exit_j = j
             break
         if mode == "abs_target" and tgt is not None and H[j] >= tgt:
             acc += rem * (tgt - entry) / R
             rem, reason = 0.0, "target"
+            exit_j = j
             break
-        if mode == "fixed2R" and H[j] >= entry + 2 * R:
-            acc += rem * 2.0
+        fixed = {"fixed2R": 2.0, "fixed3R": 3.0}.get(mode)
+        if fixed and H[j] >= entry + fixed * R:
+            acc += rem * fixed
             rem, reason = 0.0, "target"
+            exit_j = j
             break
         if mode == "scale" and not hit1 and H[j] >= entry + R:
             acc += 0.5 * 1.0
@@ -429,16 +434,16 @@ def simulate_trade(g, k, side, stop, mode, symbol, target=None, detail=False):
         acc += rem * (C[-1] - entry) / R
     cost_pts = 2 * tick + 2 * COMM_SIDE / POINT_VALUE[symbol]
     out = (acc - cost_pts / R, reason, s * entry, R)
-    return out + (mae, mfe) if detail else out
+    return out + (mae, mfe, exit_j) if detail else out
 
 
-def size_trade(R_pts: float, symbol: str, mode: str, max_risk_usd: float) -> int:
+def size_trade(R_pts: float, symbol: str, mode: str, max_risk_usd: float, max_contracts: int = 10) -> int:
     """Contratos para esta operación, o 0 si no se puede operar.
 
     - Riesgo = contratos x R x valor del punto, sin superar max_risk_usd.
     - 'scale' cierra el 50% a 1R: exige al menos 2 contratos.
     """
-    n = contracts(max_risk_usd, R_pts, symbol)
+    n = min(contracts(max_risk_usd, R_pts, symbol), max_contracts)
     if mode == "scale" and n < 2:
         return 0
     return n
@@ -470,12 +475,12 @@ def shadow_trades(d: pd.DataFrame, symbol: str, specs=None, exits=EXITS,
             for ex in (("abs_target",) if sig.get("target") is not None else exits):
                 res = simulate_trade(g, sig["k"], sig["side"], sig["stop"], ex, symbol, sig.get("target"), detail=True)
                 if res:
-                    r, why, entry, R, mae_r, mfe_r = res
+                    r, why, entry, R, mae_r, mfe_r, xj = res
                     n = size_trade(R, symbol, ex, max_risk_usd)
                     if n == 0:
                         skipped[(name, ex)] = skipped.get((name, ex), 0) + 1
                         continue
-                    rows.append(dict(day=day, t_entry=g.index[sig["k"] + 1], spec=name, exit=ex,
+                    rows.append(dict(day=day, t_entry=g.index[sig["k"] + 1], t_exit=g.index[xj], spec=name, exit=ex,
                                      side=sig["side"], entry=entry, R_pts=R, r=r, reason=why,
                                      contracts=n, risk_usd=n * R * POINT_VALUE[symbol],
                                      pnl_usd=r * n * R * POINT_VALUE[symbol],
@@ -487,20 +492,38 @@ def shadow_trades(d: pd.DataFrame, symbol: str, specs=None, exits=EXITS,
 
 
 # ---------------------------------------------------------------- selección
-def select_walk_forward(trades: pd.DataFrame, k_shrink=30, min_n=20, min_score=0.0) -> pd.DataFrame:
-    """Cada día toma (a lo sumo) UNA operación: la variante×salida con mejor R esperado
-    encogido hacia 0, calculado SOLO con días anteriores. Aprende de todas las operaciones sombra."""
+def select_walk_forward(trades: pd.DataFrame, k_shrink=30, min_n=20, min_score=0.0,
+                        max_per_day=1, second_rule="always") -> pd.DataFrame:
+    """Cada día toma hasta `max_per_day` operaciones, de variantes distintas y sin solaparse en el tiempo,
+    ordenadas por R esperado encogido hacia 0 calculado SOLO con días anteriores. Aprende de todas las
+    operaciones sombra. second_rule='after_win': las siguientes solo si la anterior ganó."""
     hist, picks = {}, []
+    has_exit = "t_exit" in trades.columns
     for day, grp in trades.sort_values(["day", "t_entry"]).groupby("day"):
-        best = None
+        cands = []
         for row in grp.itertuples():
             s, n = hist.get((row.spec, row.exit), (0.0, 0))
-            if n >= min_n:
-                score = s / (n + k_shrink)
-                if score > min_score and (best is None or score > best[0]):
-                    best = (score, row)
-        if best:
-            picks.append(dict(day=day, spec=best[1].spec, exit=best[1].exit, score=best[0], r=best[1].r))
+            if n >= min_n and s / (n + k_shrink) > min_score:
+                cands.append((s / (n + k_shrink), row))
+        cands.sort(key=lambda x: -x[0])
+        chosen, specs_used, free_at = [], set(), None
+        for score, row in cands:
+            if len(chosen) >= max_per_day:
+                break
+            if row.spec in specs_used:
+                continue
+            if chosen and has_exit and (free_at is None or row.t_entry < free_at):
+                continue
+            if chosen and second_rule == "after_win" and chosen[-1][1].r <= 0:
+                break
+            chosen.append((score, row))
+            specs_used.add(row.spec)
+            free_at = row.t_exit if has_exit else None
+        for k, (score, row) in enumerate(sorted(chosen, key=lambda x: x[1].t_entry)):
+            picks.append(dict(day=day, order=k, spec=row.spec, exit=row.exit, score=score, r=row.r,
+                              pnl_usd=getattr(row, "pnl_usd", float("nan")),
+                              mae_usd=getattr(row, "mae_usd", float("nan")),
+                              mfe_usd=getattr(row, "mfe_usd", float("nan"))))
         for row in grp.itertuples():          # recién después se aprende del día
             s, n = hist.get((row.spec, row.exit), (0.0, 0))
             hist[(row.spec, row.exit)] = (s + row.r, n + 1)

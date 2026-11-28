@@ -14,7 +14,19 @@
     "consistency_pct": null,
     "max_contracts": null
   },
-  "funded": null,
+  "funded": {
+    "start_balance": 50000,
+    "profit_target": 3000.0,
+    "max_drawdown": 2000.0,
+    "dd_type": "trailing_eod_live",
+    "dd_locks_at_start": true,
+    "daily_loss_limit": null,
+    "daily_loss_fails": false,
+    "min_trading_days": 1,
+    "max_days": null,
+    "consistency_pct": 50.0,
+    "max_contracts": null
+  },
   "eval_fee": 189.0,
   "activation_fee": null,
   "monthly_fee": null,
