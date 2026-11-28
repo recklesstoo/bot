@@ -114,3 +114,67 @@ def test_liq_pullback_premarket_accumulation():
     assert lab.liq_pullback(g, dict(c, pre_w=2.9), "edge", src="pre") is None
     # sin datos premarket -> no se opera
     assert lab.liq_pullback(g, dict(tick=0.25, end_min=390), "edge", src="pre") is None
+
+
+def balance_df():
+    """60 barras de acumulación (toques en ambos extremos, volumen bajo, nodo en el medio) + sesión con ruptura."""
+    cyc = [("T", 101.2, 102.25, 101.9), ("M", 100.6, 101.5, 101.1), ("M", 100.6, 101.5, 101.1),
+           ("B", 99.75, 100.8, 100.5), ("M", 100.6, 101.5, 101.1), ("M", 100.6, 101.5, 101.1)] * 10
+    sess = [(101.5, 103.25, 101.4, 103.0), (103.0, 104.25, 102.9, 104.0), (104.0, 107.25, 103.9, 107.0),
+            (107.0, 107.2, 104.75, 105.0), (105.0, 105.2, 103.3, 103.5), (103.5, 103.6, 102.0, 102.4),
+            (102.4, 103.2, 102.2, 103.0)] + [(103.0, 103.5, 102.8, 103.2)] * 20
+    rows = [(c[3], c[2], c[1], c[3]) if False else (c[3], c[2], c[1], c[3]) for c in cyc]  # placeholder
+    o = [101.0] + [r[3] for r in cyc[:-1]]
+    pre = pd.DataFrame({"open": o, "high": [c[2] for c in cyc], "low": [c[1] for c in cyc],
+                        "close": [c[3] for c in cyc], "volume": 100.0})
+    rt = pd.DataFrame(sess, columns=["open", "high", "low", "close"])
+    rt["volume"] = 100.0
+    df = pd.concat([pre, rt], ignore_index=True)
+    df.index = pd.date_range("2026-03-02 07:00", periods=len(df), freq="5min", tz="America/New_York")
+    df["rvol"], df["atr"], df["vwap"] = 0.5, 1.0, df["close"].expanding().mean()
+    df.iloc[3, df.columns.get_loc("rvol")] = 1.5      # esfuerzo en el extremo inferior, el precio rechaza
+    df.iloc[9, df.columns.get_loc("rvol")] = 1.5
+    df.iloc[60, df.columns.get_loc("rvol")] = 1.6     # la barra de ruptura trae volumen
+    return df
+
+
+def test_find_balance_detects_accumulation_without_fixed_duration():
+    df = balance_df()
+    full = {k: df[k].values for k in ("high", "low", "close", "volume", "rvol")}
+    z = lab.find_balance(full, 59, cap=3.5)
+    assert z and abs(z["hi"] - 102.25) < 1e-9 and abs(z["lo"] - 99.75) < 1e-9
+    assert z["start"] == 0 and z["touches"][0] >= 5 and z["touches"][1] >= 5 and z["share_up"] > 0.6
+    # volumen alto -> no es acumulación en este modelo
+    full2 = dict(full, rvol=np.full(len(df), 1.5))
+    assert lab.find_balance(full2, 59, cap=3.5) is None
+    # zona demasiado ancha para el cap -> la ventana queda muy corta y no califica
+    assert lab.find_balance(full, 59, cap=1.0) is None
+
+
+def test_liq_balance_end_to_end():
+    df = balance_df()
+    full = {k: df[k].values for k in ("high", "low", "close", "volume", "rvol")}
+    g = df.iloc[60:]
+    c = dict(tick=0.25, end_min=390, full=full, g0=60, day_rng_med=10.0)
+    sig = lab.liq_balance(g, c, "edge")
+    assert sig and sig["side"] == 1 and sig["k"] == 6
+    assert abs(sig["stop"] - 101.75) < 1e-9 and abs(sig["target"] - 113.5) < 1e-9
+
+
+def test_intent_and_absorption_filters():
+    df = balance_df()
+    full = {k: df[k].values for k in ("open", "high", "low", "close", "volume", "rvol")}
+    c = dict(tick=0.25, end_min=390, full=full, g0=60, day_rng_med=10.0)
+    g = df.iloc[60:]
+    assert lab.liq_balance(g, c, "edge", intent=True)                         # ruptura con intención
+    assert lab.liq_balance(g, c, "edge", intent=True, absorption=True)        # y con absorción previa abajo
+    # ruptura sin volumen -> sin intención
+    g2 = g.copy()
+    g2.iloc[0, g2.columns.get_loc("rvol")] = 0.5
+    assert lab.liq_balance(g2, c, "edge", intent=True) is None
+    # sin barras de esfuerzo en los extremos -> sin absorción
+    df3 = balance_df()
+    for i in (3, 9):
+        df3.iloc[i, df3.columns.get_loc("rvol")] = 0.5
+    full3 = {k: df3[k].values for k in ("open", "high", "low", "close", "volume", "rvol")}
+    assert lab.liq_balance(df3.iloc[60:], dict(c, full=full3), "edge", intent=True, absorption=True) is None

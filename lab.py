@@ -71,11 +71,13 @@ def _premarket_stats(d: pd.DataFrame, symbol: str) -> pd.DataFrame:
 
 def _day_context(d: pd.DataFrame, symbol: str) -> dict:
     sess = d[d["rth"]].groupby("rday").agg(high=("high", "max"), low=("low", "min"))
+    sess["day_rng_med"] = (sess["high"] - sess["low"]).shift(1).rolling(20, min_periods=5).median()
     on = d[~d["rth"]].groupby("oday").agg(onh=("high", "max"), onl=("low", "min"))
     on["on_rng"] = on["onh"] - on["onl"]
     on["on_med"] = on["on_rng"].shift(1).rolling(20, min_periods=5).median()
     ctx = pd.DataFrame(index=sess.index)
     ctx["pdh"], ctx["pdl"] = sess["high"].shift(1), sess["low"].shift(1)
+    ctx["day_rng_med"] = sess["day_rng_med"]
     ctx = ctx.join(on[["onh", "onl", "on_med"]])
     pm = _premarket_stats(d, symbol)
     if not pm.empty:
@@ -213,6 +215,18 @@ def liq_pullback(g, c, level="edge", range_min=30, src="open30"):
             return None
     if kb is None:
         return None
+    return _pullback(g, c, s, hi if s > 0 else lo, kb, level)
+
+
+def _pullback(g, c, s, edge_price, kb, level):
+    """Desde la ruptura aceptada (barra kb): sigue el impulso, mide el retroceso y da la señal."""
+    tick = c["tick"]
+    O, C = s * g["open"].values, s * g["close"].values
+    Hs = g["high"].values if s > 0 else -g["low"].values
+    Ls = g["low"].values if s > 0 else -g["high"].values
+    vw, atr = s * g["vwap"].values, g["atr"].values
+    edge = s * edge_price
+    last = min(len(g) - 1, c["end_min"] // BAR_MIN - 12)
     ext, pb = Hs[kb], np.inf
     for k in range(kb + 1, last):
         if Hs[k] > ext:
@@ -229,6 +243,111 @@ def liq_pullback(g, c, level="edge", range_min=30, src="open30"):
             return dict(k=k, side=s, stop=s * (pb - tick), target=s * (C[k] + 2 * d))
     return None
 
+
+def find_balance(full, i_end, cap, min_bars=18, max_bars=300, edge_frac=0.15,
+                 min_touch=2, min_total=6, max_rvol=0.9, hvn_ratio=1.5):
+    """Zona de acumulación que termina en la barra i_end, SIN duración fija.
+
+    Toma la ventana más larga hacia atrás (hasta max_bars) cuya altura no supera `cap`, y exige:
+      - al menos min_bars barras;
+      - 'muchos toques a los extremos': episodios de toque en la franja superior e inferior
+        (edge_frac de la altura) >= min_touch por lado y >= min_total en total;
+      - volumen bajo: rvol medio de la zona <= max_rvol;
+      - nodo de alto volumen: en el perfil de volumen (20 niveles), el POC >= hvn_ratio x el nivel medio.
+    Devuelve dict(hi, lo, poc, share_up, start, end, touches) o None.
+    """
+    H, L, C, V, RV = full["high"], full["low"], full["close"], full["volume"], full["rvol"]
+    if i_end < min_bars:
+        return None
+    hi_v, lo_v, start = H[i_end], L[i_end], i_end
+    for j in range(i_end - 1, max(i_end - max_bars, 0) - 1, -1):
+        nh, nl = max(hi_v, H[j]), min(lo_v, L[j])
+        if nh - nl > cap:
+            break
+        hi_v, lo_v, start = nh, nl, j
+    n = i_end - start + 1
+    h = hi_v - lo_v
+    if n < min_bars or h <= 0:
+        return None
+
+    def episodes(m):
+        return int((m[1:] & ~m[:-1]).sum() + m[0])
+
+    top = H[start:i_end + 1] >= hi_v - edge_frac * h
+    bot = L[start:i_end + 1] <= lo_v + edge_frac * h
+    t_top, t_bot = episodes(top), episodes(bot)
+    if t_top < min_touch or t_bot < min_touch or t_top + t_bot < min_total:
+        return None
+    rv = RV[start:i_end + 1]
+    rv = rv[np.isfinite(rv)]
+    if len(rv) < 0.5 * n or rv.mean() > max_rvol:
+        return None
+    tp = (H[start:i_end + 1] + L[start:i_end + 1] + C[start:i_end + 1]) / 3
+    bins = np.linspace(lo_v, hi_v, 21)
+    vb = np.bincount(np.clip(np.digitize(tp, bins) - 1, 0, 19), weights=V[start:i_end + 1], minlength=20)
+    poc = int(vb.argmax())
+    if vb.mean() <= 0 or vb[poc] < hvn_ratio * vb.mean():
+        return None
+    # absorción = esfuerzo (volumen alto) sin resultado (el precio no avanza): en el extremo inferior,
+    # barra con rvol >= 1.2 que rechaza (cierra en el 40% superior de su rango) = venta absorbida (alcista);
+    # en el superior, cierre en el 40% inferior = compra absorbida (bajista).
+    z_h, z_l, z_c = H[start:i_end + 1], L[start:i_end + 1], C[start:i_end + 1]
+    rng = z_h - z_l
+    cp = np.where(rng > 0, (z_c - z_l) / np.where(rng > 0, rng, 1), 0.5)
+    effort = np.nan_to_num(RV[start:i_end + 1], nan=0.0) >= 1.2
+    abs_bottom, abs_top = int((bot & effort & (cp >= 0.6)).sum()), int((top & effort & (cp <= 0.4)).sum())
+    return dict(hi=hi_v, lo=lo_v, poc=(bins[poc] + bins[poc + 1]) / 2, start=start, end=i_end,
+                share_up=float((z_c > (hi_v + lo_v) / 2).mean()), touches=(t_top, t_bot),
+                abs_bottom=abs_bottom, abs_top=abs_top)
+
+
+def _intent(g, k, s, atr_min=1.2, body_min=0.6, close_loc=0.7, rvol_min=1.3):
+    """La barra que rompe debe mostrar INTENCIÓN: desplazamiento, cuerpo grande, cierre en el extremo y volumen en expansión."""
+    o, h, l, cl = g["open"].values[k], g["high"].values[k], g["low"].values[k], g["close"].values[k]
+    atr, rv = g["atr"].values[k], g["rvol"].values[k]
+    rng = h - l
+    if rng <= 0 or not np.isfinite(atr) or not np.isfinite(rv):
+        return False
+    loc = (cl - l) / rng if s > 0 else (h - cl) / rng
+    return rng >= atr_min * atr and abs(cl - o) / rng >= body_min and loc >= close_loc and rv >= rvol_min
+
+
+def liq_balance(g, c, level="edge", cap_frac=0.35, break_bars=24, intent=False, absorption=False):
+    """Acumulación detectada por perfil (find_balance) -> aceptación fuera -> retroceso -> entrada.
+
+    Aceptación: dos cierres consecutivos fuera de la zona, en el sentido del sesgo.
+    Sesgo     : >=60% de los cierres de la zona en su mitad superior (largos) o <=40% (cortos).
+                Con absorption=True el sesgo lo da la absorción: venta absorbida abajo (largo) o compra
+                absorbida arriba (corto), y debe haber más absorción a favor que en contra.
+    intent    : la barra que rompe debe pasar _intent (desplazamiento + cuerpo + cierre + volumen).
+    Una ruptura aceptada contra el sesgo anula el día. La zona se recalcula en cada barra de los
+    primeros break_bars de la sesión, usando solo barras ya cerradas.
+    """
+    full, g0, med = c.get("full"), c.get("g0"), c.get("day_rng_med", np.nan)
+    if full is None or g0 is None or not np.isfinite(med):
+        return None
+    cl = g["close"].values
+    for k in range(0, min(len(g) - 2, break_bars)):
+        z = find_balance(full, g0 + k - 1, cap_frac * med)
+        if z is None:
+            continue
+        up = cl[k] > z["hi"] and cl[k + 1] > z["hi"]
+        dn = cl[k] < z["lo"] and cl[k + 1] < z["lo"]
+        if not (up or dn):
+            continue
+        s = 1 if up else -1
+        if intent and not _intent(g, k, s):
+            continue
+        if absorption:
+            mine, other = (z["abs_bottom"], z["abs_top"]) if s > 0 else (z["abs_top"], z["abs_bottom"])
+            if mine < 1 or mine <= other:
+                return None
+        elif (s > 0 and z["share_up"] < 0.6) or (s < 0 and z["share_up"] > 0.4):
+            return None
+        return _pullback(g, c, s, z["hi"] if s > 0 else z["lo"], k + 1, level)
+    return None
+
+
 SPECS = {
     "ORB15_break":       lambda g, c: orb(g, c, 15, "break"),
     "ORB30_break_rvol":  lambda g, c: orb(g, c, 30, "break", rvol_min=1.3),
@@ -242,6 +361,11 @@ SPECS = {
     "ON_break":          lambda g, c: on_break(g, c, "break"),
     "ON_compressed":     lambda g, c: on_break(g, c, "break", compressed=True),
     "ON_retest":         lambda g, c: on_break(g, c, "retest"),
+    "LIQ_bal_edge":      lambda g, c: liq_balance(g, c, "edge"),
+    "LIQ_bal_half":      lambda g, c: liq_balance(g, c, "half"),
+    "LIQ_bal_vwap":      lambda g, c: liq_balance(g, c, "vwap"),
+    "LIQ_int_edge":      lambda g, c: liq_balance(g, c, "edge", intent=True),
+    "LIQ_abs_edge":      lambda g, c: liq_balance(g, c, "edge", intent=True, absorption=True),
     "LIQ_pre_edge":      lambda g, c: liq_pullback(g, c, "edge", src="pre"),
     "LIQ_pre_half":      lambda g, c: liq_pullback(g, c, "half", src="pre"),
     "LIQ_pre_vwap":      lambda g, c: liq_pullback(g, c, "vwap", src="pre"),
@@ -330,10 +454,12 @@ def shadow_trades(d: pd.DataFrame, symbol: str, specs=None, exits=EXITS,
     (oh, om), _ = SESSION[symbol]
     exp_bars = ((ch * 60 + cm) - (oh * 60 + om)) // BAR_MIN
     rows, skipped = [], {}
+    full = {k: d[k].values for k in ("open", "high", "low", "close", "volume", "rvol")}
     for day, g in d[d["rth"]].groupby("rday"):
         if len(g) < 0.9 * exp_bars or day not in ctx_all:
             continue
         c = dict(ctx_all[day], tick=TICK[symbol], end_min=(ch * 60 + cm) - (oh * 60 + om))
+        c["full"], c["g0"] = full, int(d.index.get_indexer([g.index[0]])[0])
         for name, fn in specs.items():
             sig = fn(g, c)
             if not sig:

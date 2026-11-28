@@ -110,10 +110,36 @@ Solo se evalúa en los **primeros 60 minutos** de la sesión. Stop de ambos lado
 
 **Aviso de muestra:** en 60 días de Yahoo, la acumulación premarket generó solo 1 o 2 señales por variante. Se necesita la historia larga de TraderOS, y aun así puede quedar por debajo de 200 operaciones. Si pasa, no se concluye nada y se estudia si aflojar la compresión (por ejemplo ≤ 1.0 × la mediana), contando eso como una prueba más.
 
+## Familia F: acumulación por perfil de volumen, ruptura con intención y absorción
+
+Es la versión de la familia E con la **acumulación definida por sus propiedades y sin duración fija**. Misma salida propia que E: stop bajo el mínimo del retroceso (sobre el máximo en cortos) − 1 tick, objetivo = cierre de la señal + **2 × retroceso**, sin trailing, cierre forzado al final de la sesión. Mismo retroceso mínimo (R_ret ≥ máx(2 ticks, 0.3 ATR)) y mismo gatillo de E.
+
+**Detección de la acumulación** (se evalúa en cada barra de los primeros 24 barras = 120 min de la sesión, solo con barras ya cerradas, incluyendo las del premarket y de la sesión anterior):
+
+1. **Ventana:** la más larga hacia atrás, hasta 300 barras, cuya altura (máximo − mínimo) sea ≤ **0.35 × la mediana del rango de la sesión regular de los 20 días anteriores**. Debe tener al menos **18 barras** (90 min); no hay máximo de tiempo dentro de las 300.
+2. **Muchos toques a los extremos:** episodios de toque (barras consecutivas cuentan como uno) en la franja del **15% superior** y del **15% inferior** de la zona: al menos **2 por lado** y **6 en total**.
+3. **Volumen bajo:** rvol medio de la zona ≤ **0.9**.
+4. **Nodo de alto volumen:** perfil de volumen de la zona con 20 niveles de precio, usando (high + low + close)/3 de cada barra. El nivel con más volumen (POC) debe ser ≥ **1.5 × el volumen medio por nivel**.
+5. **Absorción** (esfuerzo sin resultado): barras en un extremo con **rvol ≥ 1.2** que **rechazan**: en el extremo inferior, cierre en el 40% superior de su rango (venta absorbida, alcista); en el superior, cierre en el 40% inferior (compra absorbida, bajista).
+
+**Ruptura aceptada:** dos barras consecutivas que **cierran fuera de la zona del mismo lado**.
+
+**Intención de la barra que rompe (la primera de las dos):** rango ≥ **1.2 ATR**, cuerpo ≥ **60%** de su rango, cierre en el **30% extremo** de su rango en el sentido de la ruptura y **rvol ≥ 1.3**. Es lo contrario de la acumulación: volumen y desplazamiento.
+
+**F1 `LIQ_bal_edge`:** sesgo = ≥ 60% de los cierres de la zona en su mitad superior (largos) o ≤ 40% (cortos). Una ruptura aceptada contra el sesgo anula el día. Nivel = **borde roto**. Sin intención ni absorción (base).
+**F2 `LIQ_int_edge`:** como F1 pero la barra que rompe debe tener **intención**. Si no la tiene, se sigue esperando otra ruptura.
+**F3 `LIQ_abs_edge`:** intención **y absorción**: el sesgo lo da la absorción (venta absorbida abajo para largos, compra absorbida arriba para cortos), con al menos 1 barra de absorción a favor y más que en contra.
+**Extras:** `LIQ_bal_half` (nivel = 50% del impulso) y `LIQ_bal_vwap` (nivel = VWAP), con las reglas de F1.
+
+**Aviso de muestra y de método:**
+- En 60 días de Yahoo estas variantes dieron **0 operaciones**. En la ventana previa a la apertura, la zona pasa todos los filtros en solo 1 de 45 días (MNQ) y 4 de 45 (MGC). El filtro que más descarta es el de toques a los extremos, luego el de volumen bajo.
+- Cada filtro es una condición más, así que con 10 años puede quedar por debajo de 200 operaciones. En ese caso **no se afloja un umbral para que salgan señales**; se mide el **efecto de cada filtro sobre eventos** (ruptura aceptada con y sin intención, con y sin absorción) comparando continuación y retroceso posterior, que tiene mucho más poder estadístico que contar operaciones.
+- Absorción aquí es una **aproximación con volumen y precio**. Con datos de order flow (delta, trades y order book, que TraderOS tiene) se puede medir mejor.
+
 ## Qué pedir a TraderOS
 
-1. Backtest de cada variante × cada salida (familias A-D: 12 × 3 = 36; familia E: 6 con su salida propia; 42 en total por instrumento) en toda la ventana, con los costos indicados.
-2. Para cada resultado: número de operaciones, R medio, % de aciertos, drawdown máximo, resultado walk-forward y Deflated Sharpe, **contando 42 pruebas por instrumento**.
+1. Backtest de cada variante × cada salida (familias A-D: 12 × 3 = 36; familia E: 6 y familia F: 5 con su salida propia; 53 en total por instrumento) en toda la ventana, con los costos indicados.
+2. Para cada resultado: número de operaciones, R medio, % de aciertos, drawdown máximo, resultado walk-forward y Deflated Sharpe, **contando 53 pruebas por instrumento**.
 3. Descomposición por régimen, por sesión y por MFE/MAE (para validar dónde conviene el objetivo).
 4. Descartar toda combinación con **menos de 200 operaciones** o que no mantenga el signo en la segunda mitad.
 
