@@ -331,3 +331,22 @@ def test_synth_day_pool_shapes_and_expectancy():
     assert p.pnl.mean() == pytest.approx(2 * (0.5 * 796 - 0.5 * 404), abs=40)       # 2 operaciones por día
     stop = day_pool(0.4, trades=2, rule="after_win", n=4000, seed=2)
     assert stop.pnl.min() >= -2 * 404 and stop.pnl.min() <= -404                      # tras perder, el día termina
+
+
+def test_dukascopy_parser_and_resample():
+    import lzma
+    import struct
+    from datetime import date
+    import dukascopy as dk
+    # 3 velas de 1 min (open, close, low, high escalados por 1000), a las 00:00, 00:01 y 00:07 UTC
+    recs = [(0, 2900000, 2900500, 2899800, 2900700, 10.0), (60, 2900500, 2901000, 2900400, 2901200, 20.0),
+            (420, 2901000, 2900000, 2899900, 2901100, 5.0)]
+    raw = lzma.compress(b"".join(struct.pack(">IIIIIf", *r) for r in recs))
+    df = dk.parse_candles(raw, date(2025, 2, 5), 1000.0)
+    assert list(df.columns) == ["open", "high", "low", "close", "volume"] and len(df) == 3
+    assert df.iloc[0].open == 2900.0 and df.iloc[0].close == 2900.5 and df.iloc[0].high == 2900.7 and df.iloc[0].low == 2899.8
+    assert str(df.index[0]) == "2025-02-05 00:00:00+00:00"
+    m5 = dk.resample(df, "5min")
+    assert len(m5) == 2 and m5.iloc[0].open == 2900.0 and m5.iloc[0].close == 2901.0 and m5.iloc[0].volume == 30.0
+    assert dk.day_url("XAUUSD", date(2025, 2, 5)).endswith("/XAUUSD/2025/01/05/BID_candles_min_1.bi5")   # mes base 0
+    assert dk.parse_candles(b"", date(2025, 2, 5), 1000.0).empty
