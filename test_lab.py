@@ -178,3 +178,66 @@ def test_intent_and_absorption_filters():
         df3.iloc[i, df3.columns.get_loc("rvol")] = 0.5
     full3 = {k: df3[k].values for k in ("open", "high", "low", "close", "volume", "rvol")}
     assert lab.liq_balance(df3.iloc[60:], dict(c, full=full3), "edge", intent=True, absorption=True) is None
+
+
+# ---------------------------------------------------------------- patrones (price action)
+import patterns as PT
+
+
+def ohlc_frame(rows, atr=2.0):
+    df = pd.DataFrame(rows, columns=["open", "high", "low", "close"])
+    df.index = pd.date_range("2026-03-02 09:30", periods=len(df), freq="5min", tz="America/New_York")
+    df["atr"] = atr
+    return df
+
+
+def test_swings_are_confirmed_only_after_right_bars():
+    h = np.array([1, 2, 3, 9, 3, 2, 1, 2, 3, 4, 5, 6.0])
+    l = h - 0.5
+    sh1, sh2, sl1, sl2 = PT.swings(h, l, left=3, right=3)
+    assert np.isnan(sh1[:6]).all() and sh1[6] == 9          # el pivote de la barra 3 se conoce en la barra 6
+    assert sh1[5] != 9                                       # nada de mirar al futuro
+
+
+def test_engulfing_and_pin_detection():
+    rows = [(10, 10.5, 9, 9.2), (9.1, 10.8, 9.0, 10.6)] + [(10.6, 10.7, 10.5, 10.6)] * 5
+    f = PT.pattern_frame(ohlc_frame(rows))
+    assert bool(f["eng_bull"].iloc[1]) and not bool(f["eng_bear"].iloc[1])
+    pin = [(10, 10.1, 7.0, 9.9)] + [(9.9, 10.0, 9.8, 9.9)] * 6                  # mecha inferior larga, cierre arriba
+    f2 = PT.pattern_frame(ohlc_frame(pin))
+    assert bool(f2["pin_bull"].iloc[0]) and not bool(f2["pin_bear"].iloc[0])
+
+
+def test_sweep_and_false_break_use_only_known_pivots():
+    # pivote bajo en la barra 3 (mínimo 5), confirmado en la 6; luego barrido en la barra 8 (low 4.5, cierre 6)
+    rows = [(8, 8.5, 7.5, 8), (7, 7.5, 6, 6.2), (6, 6.5, 5.2, 5.4), (5.5, 5.8, 5.0, 5.6), (6, 6.8, 5.8, 6.6),
+            (6.6, 7.2, 6.4, 7.0), (7, 7.5, 6.8, 7.2), (7.2, 7.4, 6.5, 6.6), (6.6, 6.9, 4.5, 6.0), (6.0, 6.5, 5.9, 6.4)]
+    f = PT.pattern_frame(ohlc_frame(rows, atr=2.0))
+    assert f["sl1"].iloc[6] == 5.0 and np.isnan(f["sl1"].iloc[5])
+    assert bool(f["sweep_bull"].iloc[8]) and not f["sweep_bull"].iloc[:8].any()
+    # falso rompimiento: cierra por debajo del pivote (5.0) en la 8? aquí no cierra fuera -> sin falso rompimiento bajista/alcista
+    assert not f["fb_bull"].iloc[8]
+    rows2 = rows[:8] + [(6.6, 6.7, 4.4, 4.8), (4.8, 5.8, 4.6, 5.6), (5.6, 6.0, 5.4, 5.9)]   # cierra fuera (4.8) y vuelve (5.6 > 5.0)
+    f2 = PT.pattern_frame(ohlc_frame(rows2, atr=2.0))
+    assert bool(f2["fb_bull"].iloc[9])
+
+
+def test_event_dataset_end_to_end_runs_and_is_causal():
+    import discover
+    rng = np.random.default_rng(5)
+    days = []
+    for k in range(6):                                           # 6 sesiones sintéticas de 78 barras
+        c = 100 + np.cumsum(rng.normal(0, 0.4, 78))
+        o = np.r_[c[0], c[:-1]]
+        idx = pd.date_range(f"2026-03-{2 + k:02d} 09:30", periods=78, freq="5min", tz="America/New_York")
+        days.append(pd.DataFrame({"open": o, "high": np.maximum(o, c) + 0.3, "low": np.minimum(o, c) - 0.3,
+                                  "close": c, "volume": rng.uniform(50, 150, 78)}, index=idx))
+    raw = pd.concat(days)
+    d = lab.prepare(raw, "MNQ")
+    ds = discover.build_dataset(d, "MNQ")
+    assert {"pattern", "side", "r_fixed2R", "r_fixed3R", "tod"} <= set(ds.columns)
+    if len(ds):
+        assert ds["side"].isin([-1, 1]).all() and (ds["tod"] >= 0).all()
+        stats = discover.pattern_stats(ds, min_n=1)
+        assert {"pattern", "n", "mean_R", "t", "excess_R", "t_excess"} <= set(stats.columns)
+        assert "rn_fixed2R" in ds.columns

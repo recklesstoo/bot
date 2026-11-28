@@ -91,3 +91,14 @@ def fetch_day(sym: str, day: date) -> pd.DataFrame:
 def resample(df1m: pd.DataFrame, rule: str = "5min") -> pd.DataFrame:
     return df1m.resample(rule).agg({"open": "first", "high": "max", "low": "min", "close": "last",
                                     "volume": "sum"}).dropna(subset=["open"])
+
+
+def load_cached(sym: str, start: date, end: date, cache_dir: str | Path = "data/dukascopy") -> pd.DataFrame:
+    """Lee SOLO lo ya descargado (no toca la red)."""
+    frames, d = [], start
+    while d <= end:
+        f = Path(cache_dir) / sym / f"{d.isoformat()}.bi5"
+        if d.weekday() != 5 and f.exists() and f.stat().st_size:
+            frames.append(parse_candles(f.read_bytes(), d, SCALE[sym]))
+        d += timedelta(days=1)
+    return pd.concat(frames) if frames else pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
