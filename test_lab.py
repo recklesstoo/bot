@@ -79,3 +79,25 @@ def test_size_trade_respects_risk_cap_and_scale_needs_two():
     assert lab.size_trade(20.0, "MNQ", "scale", 200) == 5       # $40 por contrato
     assert lab.size_trade(21.0, "MGC", "fixed2R", 200) == 0     # $210 por contrato
     assert lab.size_trade(9.0, "MGC", "fixed2R", 200) == 2      # $90 por contrato
+
+
+def test_liq_pullback_edge_signal_and_2R_of_pullback():
+    path = [100, 101, 100, 101, 101, 101,      # rango 30 min, sesgo alcista (4/6 cierres sobre la mitad)
+            103,                               # ruptura: NO se entra aquí
+            106, 104, 102, 101, 102.5] + [103] * 20
+    g = with_atr(make_session(path))
+    sig = lab.liq_pullback(g, dict(tick=0.25, end_min=390), "edge")
+    assert sig and sig["side"] == 1 and sig["k"] == 11
+    assert abs(sig["stop"] - 100.5) < 1e-9                 # mínimo del retroceso (100.75) - 1 tick
+    assert abs(sig["target"] - (102.5 + 2 * 5.5)) < 1e-9   # R = retroceso = 106.25 - 100.75
+
+
+def test_liq_pullback_no_bias_or_counter_break_gives_none():
+    flat = [100, 100, 100, 100, 100, 100] + [100] * 20
+    assert lab.liq_pullback(with_atr(make_session(flat)), dict(tick=0.25, end_min=390)) is None
+
+
+def test_abs_target_exit():
+    g = with_atr(make_session([100, 100, 100, 100, 103, 105, 106, 106, 106, 106]))
+    r, why, entry, R = lab.simulate_trade(g, 2, 1, 98.0, "abs_target", "MNQ", target=105.0)
+    assert why == "target" and abs(r - (2.5 - cost_r(R))) < 1e-9

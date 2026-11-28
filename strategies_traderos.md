@@ -88,10 +88,26 @@ Solo se evalúa en los **primeros 60 minutos** de la sesión. Stop de ambos lado
 
 ---
 
+## Familia E: tendencia por liquidez (ruptura sin entrada, retroceso y objetivo 2 × retroceso)
+
+Rango = primeras 30 min (6 barras). **Salida propia (no usa los 3 modelos):** stop = mínimo del retroceso − 1 tick (máximo + 1 tick en cortos) y objetivo = cierre de la barra de señal + **2 × tamaño del retroceso**. Sin trailing ni escalado. Cierre forzado al final de la sesión.
+
+1. **Sesgo del rango:** largo si al menos el **60%** de los cierres del rango están por encima de su punto medio, corto si como mucho el **40%**. En otro caso, ese día no se opera.
+2. **Ruptura (no se entra):** la primera barra, dentro de los 90 min siguientes al rango, que **cierra fuera del rango a favor del sesgo**. Si antes cierra fuera del lado contrario, ese día no se opera.
+3. **Impulso y retroceso:** tras la ruptura se sigue el extremo del impulso (máximo para largos, mínimo para cortos). Cada vez que hace un nuevo extremo, el retroceso se reinicia. El **tamaño del retroceso R_ret** = extremo del impulso − mínimo del retroceso (máximo, en cortos).
+4. **Retroceso mínimo:** R_ret ≥ máx(2 ticks, 0.3 ATR).
+5. **Gatillo:** una barra que **toca el nivel**, **cierra del lado de la tendencia del nivel** y **cierra en el sentido de la tendencia respecto a su apertura**. Hasta 60 min antes del cierre.
+
+**E1 `LIQ_edge`:** nivel = **borde roto del rango** (máximo del rango en largos, mínimo en cortos). Es el retesteo del nivel de liquidez que se tomó.
+
+**E2 `LIQ_half`:** nivel = **50% del impulso**, donde el impulso va del borde roto al extremo.
+
+**E3 `LIQ_vwap`:** nivel = **VWAP de sesión** de la barra de señal.
+
 ## Qué pedir a TraderOS
 
-1. Backtest de cada variante × cada salida (12 × 3 = 36 por instrumento) en toda la ventana, con los costos indicados.
-2. Para cada resultado: número de operaciones, R medio, % de aciertos, drawdown máximo, resultado walk-forward y Deflated Sharpe, **contando 36 pruebas por instrumento**.
+1. Backtest de cada variante × cada salida (familias A-D: 12 × 3 = 36; familia E: 3 con su salida propia; 39 en total por instrumento) en toda la ventana, con los costos indicados.
+2. Para cada resultado: número de operaciones, R medio, % de aciertos, drawdown máximo, resultado walk-forward y Deflated Sharpe, **contando 39 pruebas por instrumento**.
 3. Descomposición por régimen, por sesión y por MFE/MAE (para validar dónde conviene el objetivo).
 4. Descartar toda combinación con **menos de 200 operaciones** o que no mantenga el signo en la segunda mitad.
 

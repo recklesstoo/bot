@@ -142,6 +142,60 @@ def sweep(g, c, min_depth_atr=0.0, rvol_min=None):
     return None
 
 
+
+def liq_pullback(g, c, level="edge", range_min=30):
+    """Rango de apertura -> sesgo -> ruptura (no se entra) -> retroceso a un nivel -> entrada.
+
+    sesgo : >=60% de los cierres del rango en la mitad superior (largo) o inferior (corto).
+    ruptura: primera barra que cierra fuera del rango A FAVOR del sesgo; si cierra primero
+             en contra, no hay operación.
+    nivel : 'edge' borde roto del rango | 'half' 50% del impulso | 'vwap'.
+    gatillo: la barra toca el nivel, cierra del lado de la tendencia y a favor de su apertura.
+    R     : tamaño del retroceso (extremo del impulso - mínimo del retroceso).
+    Stop  : mínimo del retroceso - 1 tick.  Objetivo: cierre de la señal + 2R.
+    """
+    nb = range_min // BAR_MIN
+    if len(g) <= nb + 4:
+        return None
+    hi, lo = g["high"].iloc[:nb].max(), g["low"].iloc[:nb].min()
+    if hi <= lo:
+        return None
+    share_up = (g["close"].iloc[:nb] > (hi + lo) / 2).mean()
+    s = 1 if share_up >= 0.6 else (-1 if share_up <= 0.4 else 0)
+    if s == 0:
+        return None
+    tick = c["tick"]
+    O, C = s * g["open"].values, s * g["close"].values
+    Hs = g["high"].values if s > 0 else -g["low"].values
+    Ls = g["low"].values if s > 0 else -g["high"].values
+    vw, atr = s * g["vwap"].values, g["atr"].values
+    edge, opp = (s * hi, s * lo) if s > 0 else (-lo, -hi)   # borde a favor / en contra, en espacio s
+    last = min(len(g) - 1, c["end_min"] // BAR_MIN - 12)
+    kb = None
+    for k in range(nb, min(len(g) - 1, nb + 18)):            # ruptura en los primeros 90 min tras el rango
+        if C[k] > edge:
+            kb = k
+            break
+        if C[k] < opp:
+            return None
+    if kb is None:
+        return None
+    ext, pb = Hs[kb], np.inf
+    for k in range(kb + 1, last):
+        if Hs[k] > ext:
+            ext, pb = Hs[k], np.inf
+            continue
+        pb = min(pb, Ls[k])
+        if not np.isfinite(pb) or not np.isfinite(atr[k]):
+            continue
+        d = ext - pb
+        if d < max(2 * tick, 0.3 * atr[k]):
+            continue
+        lvl = {"edge": edge, "half": ext - 0.5 * (ext - edge), "vwap": vw[k]}[level]
+        if Ls[k] <= lvl and C[k] > lvl and C[k] > O[k]:
+            return dict(k=k, side=s, stop=s * (pb - tick), target=s * (C[k] + 2 * d))
+    return None
+
 SPECS = {
     "ORB15_break":       lambda g, c: orb(g, c, 15, "break"),
     "ORB30_break_rvol":  lambda g, c: orb(g, c, 30, "break", rvol_min=1.3),
@@ -155,18 +209,22 @@ SPECS = {
     "ON_break":          lambda g, c: on_break(g, c, "break"),
     "ON_compressed":     lambda g, c: on_break(g, c, "break", compressed=True),
     "ON_retest":         lambda g, c: on_break(g, c, "retest"),
+    "LIQ_edge":          lambda g, c: liq_pullback(g, c, "edge"),
+    "LIQ_half":          lambda g, c: liq_pullback(g, c, "half"),
+    "LIQ_vwap":          lambda g, c: liq_pullback(g, c, "vwap"),
 }
 EXITS = ("fixed2R", "scale", "trail")
 
 
 # ------------------------------------------------------------------ salidas
-def simulate_trade(g, k, side, stop, mode, symbol):
+def simulate_trade(g, k, side, stop, mode, symbol, target=None):
     """Entra en la apertura de la barra k+1. Devuelve (r_neto, motivo, entry, R_puntos) o None.
 
     Reglas (sin discrecionalidad):
       fixed2R : stop inicial, objetivo 2R.
       scale   : 50% a 1R, stop del resto a breakeven, el resto sigue con trailing 2 ATR.
       trail   : stop inicial; tras +1R, trailing de 2 ATR desde el máximo favorable.
+      abs_target : stop inicial y objetivo absoluto `target` (precio) dado por la estrategia.
     Siempre cierra al final de la sesión. Si stop y objetivo caen en la misma barra, gana el stop.
     """
     e = k + 1
@@ -183,12 +241,17 @@ def simulate_trade(g, k, side, stop, mode, symbol):
     if R < 2 * tick:
         return None
 
+    tgt = None if target is None else s * float(target)
     cur, best, rem, acc, hit1, reason = st, entry, 1.0, 0.0, False, "eod"
     for j in range(e, len(g)):
         if L[j] <= cur:
             px = min(O[j], cur)
             acc += rem * (px - entry) / R
             rem, reason = 0.0, ("stop" if not hit1 and cur == st else "be/trail")
+            break
+        if mode == "abs_target" and tgt is not None and H[j] >= tgt:
+            acc += rem * (tgt - entry) / R
+            rem, reason = 0.0, "target"
             break
         if mode == "fixed2R" and H[j] >= entry + 2 * R:
             acc += rem * 2.0
@@ -239,8 +302,8 @@ def shadow_trades(d: pd.DataFrame, symbol: str, specs=None, exits=EXITS,
             sig = fn(g, c)
             if not sig:
                 continue
-            for ex in exits:
-                res = simulate_trade(g, sig["k"], sig["side"], sig["stop"], ex, symbol)
+            for ex in (("abs_target",) if sig.get("target") is not None else exits):
+                res = simulate_trade(g, sig["k"], sig["side"], sig["stop"], ex, symbol, sig.get("target"))
                 if res:
                     r, why, entry, R = res
                     n = size_trade(R, symbol, ex, max_risk_usd)
