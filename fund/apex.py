@@ -9,6 +9,8 @@ Por eso `verified=False`: el perfil bloquea la ejecución real. Puntos en confli
   - Automatización: prohibida / solo semiautomatizada / permitida en evaluaciones (según la fuente). Sin confirmar.
   - Copiadores y bots de terceros: las fuentes coinciden en que no se permiten.
 Coinciden: objetivo de $3.000; umbral EOD que se actualiza una vez al día al cierre; sin regla de consistencia en la evaluación.
+Dados por el dueño de la cuenta (no contrastados con Apex por este código): drawdown $2.000, objetivo $3.000 y
+plazo de 1 mes (se modela como 21 sesiones; 30 días calendario son ~21-22 sesiones).
 Antes de operar hay que leer el centro de ayuda oficial de Apex y poner verified=True con la fecha.
 """
 from .rules import DDType, FirmProfile, PhaseRules
@@ -19,7 +21,7 @@ SOURCES = [
 ]
 
 
-def apex_50k_eod(dd: float = 2000.0, min_days: int = 1, max_days: int | None = None) -> FirmProfile:
+def apex_50k_eod(dd: float = 2000.0, min_days: int = 1, max_days: int | None = 21) -> FirmProfile:
     ev = PhaseRules(start_balance=50_000, profit_target=3_000, max_drawdown=dd, dd_type=DDType.TRAILING_EOD_LIVE,
                     dd_locks_at_start=True, min_trading_days=min_days, max_days=max_days)
     return FirmProfile(

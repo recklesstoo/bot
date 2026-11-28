@@ -319,4 +319,5 @@ def test_apex_profile_is_blocked_and_unverified():
     p = apex_50k_eod()
     assert not p.verified and execution_blockers(p)
     assert p.evaluation.dd_type == DDType.TRAILING_EOD_LIVE and p.copier_allowed is False
+    assert (p.evaluation.max_drawdown, p.evaluation.profit_target, p.evaluation.max_days) == (2000.0, 3000.0, 21)
     assert apex_50k_eod(dd=2500, min_days=7, max_days=21).evaluation.max_drawdown == 2500

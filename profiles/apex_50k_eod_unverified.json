@@ -1,6 +1,6 @@
 {
   "firm": "Apex Trader Funding",
-  "name": "50K EOD (DD $2,000, mín 1 día(s), límite ninguno)",
+  "name": "50K EOD (DD $2,000, mín 1 día(s), límite 21)",
   "evaluation": {
     "start_balance": 50000,
     "profit_target": 3000,
@@ -10,7 +10,7 @@
     "daily_loss_limit": null,
     "daily_loss_fails": false,
     "min_trading_days": 1,
-    "max_days": null,
+    "max_days": 21,
     "consistency_pct": null,
     "max_contracts": null
   },
