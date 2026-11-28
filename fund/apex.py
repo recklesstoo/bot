@@ -10,7 +10,8 @@ Por eso `verified=False`: el perfil bloquea la ejecución real. Puntos en confli
   - Copiadores y bots de terceros: las fuentes coinciden en que no se permiten.
 Coinciden: objetivo de $3.000; umbral EOD que se actualiza una vez al día al cierre; sin regla de consistencia en la evaluación.
 Dados por el dueño de la cuenta (no contrastados con Apex por este código): drawdown $2.000, objetivo $3.000 y
-plazo de 1 mes (se modela como 21 sesiones; 30 días calendario son ~21-22 sesiones).
+plazo de 1 mes (se modela como 21 sesiones; 30 días calendario son ~21-22 sesiones), precio de la evaluación $189,
+y que se permiten 1 o 2 operaciones diarias.
 Antes de operar hay que leer el centro de ayuda oficial de Apex y poner verified=True con la fecha.
 """
 from .rules import DDType, FirmProfile, PhaseRules
@@ -26,7 +27,8 @@ def apex_50k_eod(dd: float = 2000.0, min_days: int = 1, max_days: int | None = 2
                     dd_locks_at_start=True, min_trading_days=min_days, max_days=max_days)
     return FirmProfile(
         firm="Apex Trader Funding", name=f"50K EOD (DD ${dd:,.0f}, mín {min_days} día(s), límite {max_days or 'ninguno'})",
-        evaluation=ev, funded=None, eval_fee=None, activation_fee=None, monthly_fee=None,
+        evaluation=ev, funded=None, eval_fee=189.0, activation_fee=None, monthly_fee=None,
         automation_allowed=None, copier_allowed=False, news_restricted=None,
         verified=False, source_url="; ".join(SOURCES),
-        notes="SIN VERIFICAR. Ver docstring de fund/apex.py: las fuentes se contradicen. Costos y fase fondeada no cargados.")
+        notes="SIN VERIFICAR. Ver docstring de fund/apex.py: las fuentes se contradicen. eval_fee=$189 dado por el dueño "
+              "(un intento de hasta 1 mes). Activación, cobros mensuales y fase fondeada no cargados.")

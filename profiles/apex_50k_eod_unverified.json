@@ -15,7 +15,7 @@
     "max_contracts": null
   },
   "funded": null,
-  "eval_fee": null,
+  "eval_fee": 189.0,
   "activation_fee": null,
   "monthly_fee": null,
   "automation_allowed": null,
@@ -24,5 +24,5 @@
   "verified": false,
   "verified_on": null,
   "source_url": "https://apextraderfunding.com/help-center/eod-accounts/eod-evaluations/; https://apextraderfunding.com/help-center/getting-started/prohibited-activities/",
-  "notes": "SIN VERIFICAR. Ver docstring de fund/apex.py: las fuentes se contradicen. Costos y fase fondeada no cargados."
+  "notes": "SIN VERIFICAR. Ver docstring de fund/apex.py: las fuentes se contradicen. eval_fee=$189 dado por el dueño (un intento de hasta 1 mes). Activación, cobros mensuales y fase fondeada no cargados."
 }
