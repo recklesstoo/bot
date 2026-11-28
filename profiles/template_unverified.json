@@ -1,0 +1,40 @@
+{
+  "firm": "TEMPLATE",
+  "name": "supuestos genéricos 50K (no oficial)",
+  "evaluation": {
+    "start_balance": 50000,
+    "profit_target": 3000,
+    "max_drawdown": 2500,
+    "dd_type": "trailing_intraday",
+    "dd_locks_at_start": true,
+    "daily_loss_limit": null,
+    "daily_loss_fails": false,
+    "min_trading_days": 5,
+    "max_days": null,
+    "consistency_pct": null,
+    "max_contracts": null
+  },
+  "funded": {
+    "start_balance": 50000,
+    "profit_target": 2000,
+    "max_drawdown": 2500,
+    "dd_type": "trailing_intraday",
+    "dd_locks_at_start": true,
+    "daily_loss_limit": null,
+    "daily_loss_fails": false,
+    "min_trading_days": 5,
+    "max_days": null,
+    "consistency_pct": null,
+    "max_contracts": null
+  },
+  "eval_fee": null,
+  "activation_fee": null,
+  "monthly_fee": null,
+  "automation_allowed": null,
+  "copier_allowed": null,
+  "news_restricted": null,
+  "verified": false,
+  "verified_on": null,
+  "source_url": null,
+  "notes": "Valores de ejemplo. Sustituir por las reglas oficiales verificadas de la firma elegida."
+}

@@ -377,7 +377,7 @@ EXITS = ("fixed2R", "scale", "trail")
 
 
 # ------------------------------------------------------------------ salidas
-def simulate_trade(g, k, side, stop, mode, symbol, target=None):
+def simulate_trade(g, k, side, stop, mode, symbol, target=None, detail=False):
     """Entra en la apertura de la barra k+1. Devuelve (r_neto, motivo, entry, R_puntos) o None.
 
     Reglas (sin discrecionalidad):
@@ -403,7 +403,9 @@ def simulate_trade(g, k, side, stop, mode, symbol, target=None):
 
     tgt = None if target is None else s * float(target)
     cur, best, rem, acc, hit1, reason = st, entry, 1.0, 0.0, False, "eod"
+    mae, mfe = 0.0, 0.0
     for j in range(e, len(g)):
+        mae, mfe = min(mae, (L[j] - entry) / R), max(mfe, (H[j] - entry) / R)
         if L[j] <= cur:
             px = min(O[j], cur)
             acc += rem * (px - entry) / R
@@ -426,7 +428,8 @@ def simulate_trade(g, k, side, stop, mode, symbol, target=None):
     if rem > 0:
         acc += rem * (C[-1] - entry) / R
     cost_pts = 2 * tick + 2 * COMM_SIDE / POINT_VALUE[symbol]
-    return acc - cost_pts / R, reason, s * entry, R
+    out = (acc - cost_pts / R, reason, s * entry, R)
+    return out + (mae, mfe) if detail else out
 
 
 def size_trade(R_pts: float, symbol: str, mode: str, max_risk_usd: float) -> int:
@@ -465,9 +468,9 @@ def shadow_trades(d: pd.DataFrame, symbol: str, specs=None, exits=EXITS,
             if not sig:
                 continue
             for ex in (("abs_target",) if sig.get("target") is not None else exits):
-                res = simulate_trade(g, sig["k"], sig["side"], sig["stop"], ex, symbol, sig.get("target"))
+                res = simulate_trade(g, sig["k"], sig["side"], sig["stop"], ex, symbol, sig.get("target"), detail=True)
                 if res:
-                    r, why, entry, R = res
+                    r, why, entry, R, mae_r, mfe_r = res
                     n = size_trade(R, symbol, ex, max_risk_usd)
                     if n == 0:
                         skipped[(name, ex)] = skipped.get((name, ex), 0) + 1
@@ -475,7 +478,9 @@ def shadow_trades(d: pd.DataFrame, symbol: str, specs=None, exits=EXITS,
                     rows.append(dict(day=day, t_entry=g.index[sig["k"] + 1], spec=name, exit=ex,
                                      side=sig["side"], entry=entry, R_pts=R, r=r, reason=why,
                                      contracts=n, risk_usd=n * R * POINT_VALUE[symbol],
-                                     pnl_usd=r * n * R * POINT_VALUE[symbol]))
+                                     pnl_usd=r * n * R * POINT_VALUE[symbol],
+                                     mae_usd=mae_r * n * R * POINT_VALUE[symbol],
+                                     mfe_usd=mfe_r * n * R * POINT_VALUE[symbol]))
     out = pd.DataFrame(rows)
     out.attrs["skipped"] = skipped
     return out
