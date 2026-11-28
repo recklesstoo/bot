@@ -47,15 +47,15 @@ def _download(sym: str, day: date, timeout: int = 30) -> bytes | None:
         raise
 
 
-def download_with_retry(sym: str, day: date, tries: int = 6, sleep=time.sleep) -> bytes:
+def download_with_retry(sym: str, day: date, tries: int = 8, sleep=time.sleep) -> bytes:
     """Dukascopy limita la frecuencia (429) y el proxy a veces corta la conexión: reintenta con espera creciente."""
     for k in range(tries):
         try:
             return _download(sym, day)
         except urllib.error.HTTPError as e:
-            wait = 15.0 * (k + 1) if e.code == 429 else 5.0 * (k + 1)
+            wait = min(20.0 * (k + 1), 90.0) if e.code == 429 else min(10.0 * (k + 1), 60.0)
         except (urllib.error.URLError, ConnectionError, TimeoutError):
-            wait = 5.0 * (k + 1)
+            wait = min(10.0 * (k + 1), 60.0)
         if k == tries - 1:
             raise RuntimeError(f"{sym} {day}: sin respuesta tras {tries} intentos")
         sleep(wait)

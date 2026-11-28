@@ -369,7 +369,7 @@ def test_dukascopy_cache_retry_and_saturday_skip(tmp_path, monkeypatch):
     monkeypatch.setattr(dk, "_download", fake)
     sleeps = []
     df = dk.fetch_range("XAUUSD", date(2025, 2, 5), date(2025, 2, 10), cache_dir=tmp_path, pause=0, sleep=sleeps.append)
-    assert 15.0 in sleeps                                              # esperó tras el 429
+    assert 20.0 in sleeps                                              # esperó tras el 429
     assert date(2025, 2, 8) not in calls                                # sábado: no se pide
     assert len(df) == 4                                                 # mié, jue, vie, lun (domingo vacío)
     n = len(calls)
