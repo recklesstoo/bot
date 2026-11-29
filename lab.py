@@ -407,12 +407,15 @@ SPECS = {
     "ON_compressed":     lambda g, c: on_break(g, c, "break", compressed=True),
     "ON_retest":         lambda g, c: on_break(g, c, "retest"),
     "VIDEO_vwap_sl50": lambda g, c: video_nq(g, c, 50.0, "vwap"),
+    "VIDEO_vwap_sl55": lambda g, c: video_nq(g, c, 55.0, "vwap"),
     "VIDEO_vwap_sl75": lambda g, c: video_nq(g, c, 75.0, "vwap"),
     "VIDEO_vwap_sl100": lambda g, c: video_nq(g, c, 100.0, "vwap"),
     "VIDEO_vwapor_sl50": lambda g, c: video_nq(g, c, 50.0, "vwap_or"),
+    "VIDEO_vwapor_sl55": lambda g, c: video_nq(g, c, 55.0, "vwap_or"),
     "VIDEO_vwapor_sl75": lambda g, c: video_nq(g, c, 75.0, "vwap_or"),
     "VIDEO_vwapor_sl100": lambda g, c: video_nq(g, c, 100.0, "vwap_or"),
     "VIDEO_all_sl50": lambda g, c: video_nq(g, c, 50.0, "all"),
+    "VIDEO_all_sl55": lambda g, c: video_nq(g, c, 55.0, "all"),
     "VIDEO_all_sl75": lambda g, c: video_nq(g, c, 75.0, "all"),
     "VIDEO_all_sl100": lambda g, c: video_nq(g, c, 100.0, "all"),
     "LIQ_bal_edge":      lambda g, c: liq_balance(g, c, "edge"),
@@ -427,7 +430,7 @@ SPECS = {
     "LIQ_half":          lambda g, c: liq_pullback(g, c, "half"),
     "LIQ_vwap":          lambda g, c: liq_pullback(g, c, "vwap"),
 }
-EXITS = ("fixed2R", "fixed3R", "scale", "trail")
+EXITS = ("fixed1R", "fixed1_5R", "fixed2R", "fixed3R", "scale", "trail")
 
 
 # ------------------------------------------------------------------ salidas
@@ -435,7 +438,7 @@ def simulate_trade(g, k, side, stop, mode, symbol, target=None, detail=False):
     """Entra en la apertura de la barra k+1. Devuelve (r_neto, motivo, entry, R_puntos) o None.
 
     Reglas (sin discrecionalidad):
-      fixed2R / fixed3R : stop inicial, objetivo 2R / 3R.
+      fixed1R / fixed1_5R / fixed2R / fixed3R : stop inicial, objetivo de 1R, 1.5R, 2R o 3R.
       scale   : 50% a 1R, stop del resto a breakeven, el resto sigue con trailing 2 ATR.
       trail   : stop inicial; tras +1R, trailing de 2 ATR desde el máximo favorable.
       abs_target : stop inicial y objetivo absoluto `target` (precio) dado por la estrategia.
@@ -472,7 +475,7 @@ def simulate_trade(g, k, side, stop, mode, symbol, target=None, detail=False):
             rem, reason = 0.0, "target"
             exit_j = j
             break
-        fixed = {"fixed2R": 2.0, "fixed3R": 3.0}.get(mode)
+        fixed = {"fixed1R": 1.0, "fixed1_5R": 1.5, "fixed2R": 2.0, "fixed3R": 3.0}.get(mode)
         if fixed and H[j] >= entry + fixed * R:
             acc += rem * fixed
             rem, reason = 0.0, "target"

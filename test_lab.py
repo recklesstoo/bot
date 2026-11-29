@@ -295,3 +295,11 @@ def test_vwap_ny_and_context_windows():
     assert ctx[day]["lon_hi"] == lon["high"].max()
     m15 = d.loc["2026-03-03 09:15":"2026-03-03 09:25"]
     assert ctx[day]["m15_hi"] == m15["high"].max()
+
+
+def test_fixed_1R_and_1_5R_exits():
+    g = with_atr(make_session([100, 100, 100, 100, 102.5, 105, 106, 106, 106, 106]), atr=0.5)
+    r1, why1, _, R = lab.simulate_trade(g, 2, 1, 98.0, "fixed1R", "MNQ")
+    r15, why15, *_ = lab.simulate_trade(g, 2, 1, 98.0, "fixed1_5R", "MNQ")
+    assert why1 == "target" and abs(r1 - (1.0 - cost_r(R))) < 1e-9
+    assert why15 == "target" and abs(r15 - (1.5 - cost_r(R))) < 1e-9
