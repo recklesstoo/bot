@@ -45,6 +45,9 @@ def prepare(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
     pv = (tp * d["volume"]).where(rth)
     vv = d["volume"].where(rth)
     d["vwap"] = (pv.groupby(d["rday"]).cumsum() / vv.groupby(d["rday"]).cumsum()).fillna(d["close"])
+    pv2 = (tp * tp * d["volume"]).where(rth)
+    var = pv2.groupby(d["rday"]).cumsum() / vv.groupby(d["rday"]).cumsum() - d["vwap"] ** 2
+    d["vwap_sd"] = np.sqrt(var.clip(lower=0)).fillna(0.0)
     return d
 
 
@@ -79,6 +82,10 @@ def _day_context(d: pd.DataFrame, symbol: str) -> dict:
     ctx["pdh"], ctx["pdl"] = sess["high"].shift(1), sess["low"].shift(1)
     ctx["day_rng_med"] = sess["day_rng_med"]
     ctx = ctx.join(on[["onh", "onl", "on_med"]])
+    (oh_, om_), _ = SESSION[symbol]
+    tm = d.index.hour * 60 + d.index.minute
+    lon = d[(~d["rth"]) & (tm >= 180) & (tm < oh_ * 60 + om_)].groupby("oday").agg(lon_hi=("high", "max"), lon_lo=("low", "min"))
+    ctx = ctx.join(lon)
     pm = _premarket_stats(d, symbol)
     if not pm.empty:
         ctx = ctx.join(pm)
@@ -348,6 +355,36 @@ def liq_balance(g, c, level="edge", cap_frac=0.35, break_bars=24, intent=False, 
     return None
 
 
+
+def video_nq(g, c, stop_pts, strict=True, window_bars=12, or_bars=3):
+    """Estrategia de un video (NAS100 -> MNQ), ventana 9:30-10:30 ET, barras de 5 min. INTERPRETACIÓN con reglas medibles.
+
+    Rango de apertura (OR): máx/mín de los primeros 15 min. Niveles: máx/mín del OR, de Londres (3:00 ET hasta la apertura),
+    de la sesión regular previa, y banda superior/inferior del VWAP de sesión (+/- 1 desviación estándar).
+    Dirección en el cierre de la vela de señal: largo si cierra por encima del VWAP, del máx del OR y (strict) del máx de Londres;
+    corto si por debajo del VWAP, del mín del OR y (strict) del mín de Londres.
+    Gatillo: el CUERPO de la vela cruza un nivel a favor de la dirección (largo: apertura <= nivel < cierre).
+    Stop fijo de stop_pts puntos desde el cierre de la señal. La primera señal de la ventana (después del OR).
+    """
+    if c.get("symbol") != "MNQ":
+        return None
+    vals = [c.get(k) for k in ("lon_hi", "lon_lo", "pdh", "pdl")]
+    if any(v is None or not np.isfinite(v) for v in vals) or len(g) < window_bars + 1:
+        return None
+    lon_hi, lon_lo, pdh, pdl = vals
+    orh, orl = g["high"].iloc[:or_bars].max(), g["low"].iloc[:or_bars].min()
+    op, cl = g["open"].values, g["close"].values
+    vw, sd = g["vwap"].values, g["vwap_sd"].values
+    for k in range(or_bars, min(window_bars, len(g) - 1)):
+        up = cl[k] > vw[k] and cl[k] > orh and (not strict or cl[k] > lon_hi)
+        dn = cl[k] < vw[k] and cl[k] < orl and (not strict or cl[k] < lon_lo)
+        if up and any(op[k] <= L < cl[k] for L in (orh, lon_hi, pdh, vw[k] + sd[k])):
+            return dict(k=k, side=1, stop=cl[k] - stop_pts)
+        if dn and any(cl[k] < L <= op[k] for L in (orl, lon_lo, pdl, vw[k] - sd[k])):
+            return dict(k=k, side=-1, stop=cl[k] + stop_pts)
+    return None
+
+
 SPECS = {
     "ORB15_break":       lambda g, c: orb(g, c, 15, "break"),
     "ORB30_break_rvol":  lambda g, c: orb(g, c, 30, "break", rvol_min=1.3),
@@ -361,6 +398,10 @@ SPECS = {
     "ON_break":          lambda g, c: on_break(g, c, "break"),
     "ON_compressed":     lambda g, c: on_break(g, c, "break", compressed=True),
     "ON_retest":         lambda g, c: on_break(g, c, "retest"),
+    "VIDEO_sl50":        lambda g, c: video_nq(g, c, 50.0),
+    "VIDEO_sl75":        lambda g, c: video_nq(g, c, 75.0),
+    "VIDEO_sl100":       lambda g, c: video_nq(g, c, 100.0),
+    "VIDEO_loose_sl75":  lambda g, c: video_nq(g, c, 75.0, strict=False),
     "LIQ_bal_edge":      lambda g, c: liq_balance(g, c, "edge"),
     "LIQ_bal_half":      lambda g, c: liq_balance(g, c, "half"),
     "LIQ_bal_vwap":      lambda g, c: liq_balance(g, c, "vwap"),
@@ -466,7 +507,7 @@ def shadow_trades(d: pd.DataFrame, symbol: str, specs=None, exits=EXITS,
     for day, g in d[d["rth"]].groupby("rday"):
         if len(g) < 0.9 * exp_bars or day not in ctx_all:
             continue
-        c = dict(ctx_all[day], tick=TICK[symbol], end_min=(ch * 60 + cm) - (oh * 60 + om))
+        c = dict(ctx_all[day], tick=TICK[symbol], end_min=(ch * 60 + cm) - (oh * 60 + om), symbol=symbol)
         c["full"], c["g0"] = full, int(d.index.get_indexer([g.index[0]])[0])
         for name, fn in specs.items():
             sig = fn(g, c)

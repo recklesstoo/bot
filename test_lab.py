@@ -241,3 +241,34 @@ def test_event_dataset_end_to_end_runs_and_is_causal():
         stats = discover.pattern_stats(ds, min_n=1)
         assert {"pattern", "n", "mean_R", "t", "excess_R", "t_excess"} <= set(stats.columns)
         assert "rn_fixed2R" in ds.columns
+
+
+def video_frame(opens, closes, vwap=100.0, sd=0.5):
+    n = len(closes)
+    idx = pd.date_range("2026-03-02 09:30", periods=n, freq="5min", tz="America/New_York")
+    o, c = np.array(opens, float), np.array(closes, float)
+    df = pd.DataFrame({"open": o, "high": np.maximum(o, c) + 0.25, "low": np.minimum(o, c) - 0.25, "close": c}, index=idx)
+    df["vwap"], df["vwap_sd"], df["atr"], df["rvol"] = vwap, sd, 2.0, 1.0
+    return df
+
+
+def test_video_strategy_body_break_with_alignment():
+    ctx = dict(symbol="MNQ", lon_hi=99.0, lon_lo=90.0, pdh=101.5, pdl=95.0)
+    base_o = [100, 100, 100, 100.2, 101.0] + [101.0] * 10
+    base_c = [100, 100, 100, 101.0, 101.2] + [101.0] * 10
+    g = video_frame(base_o, base_c)
+    sig = lab.video_nq(g, ctx, stop_pts=0.5)                   # cuerpo cruza la banda superior del VWAP (100.5)
+    assert sig and sig["side"] == 1 and sig["k"] == 3 and abs(sig["stop"] - 100.5) < 1e-9
+    # no alineado: Londres por encima del precio -> estricto no opera, relajado sí
+    ctx2 = dict(ctx, lon_hi=105.0)
+    assert lab.video_nq(g, ctx2, 0.5) is None and lab.video_nq(g, ctx2, 0.5, strict=False)
+    # solo mecha por encima del nivel (el cuerpo no cruza) -> no hay señal
+    g_w = video_frame([100, 100, 100, 100.6, 100.7] + [100.7] * 10, [100, 100, 100, 100.8, 100.9] + [100.7] * 10)
+    assert lab.video_nq(g_w, dict(ctx, pdh=200.0), 0.5) is None
+    # otro instrumento o sin datos de Londres -> no opera
+    assert lab.video_nq(g, dict(ctx, symbol="MGC"), 0.5) is None and lab.video_nq(g, dict(symbol="MNQ"), 0.5) is None
+    # corto simétrico
+    gs = video_frame([100, 100, 100, 99.8, 99.0] + [99.0] * 10, [100, 100, 100, 99.0, 98.8] + [99.0] * 10)
+    cs = dict(symbol="MNQ", lon_hi=110.0, lon_lo=101.0, pdh=120.0, pdl=99.2)
+    sg = lab.video_nq(gs, cs, 0.5)
+    assert sg and sg["side"] == -1
