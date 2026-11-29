@@ -48,6 +48,10 @@ def prepare(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
     pv2 = (tp * tp * d["volume"]).where(rth)
     var = pv2.groupby(d["rday"]).cumsum() / vv.groupby(d["rday"]).cumsum() - d["vwap"] ** 2
     d["vwap_sd"] = np.sqrt(var.clip(lower=0)).fillna(0.0)
+    tm_all = d.index.hour * 60 + d.index.minute
+    ny = (tm_all >= 480) & (tm_all < 720)                     # sesión NY del indicador: 8:00-12:00 ET
+    dkey = pd.Series(d.index.normalize(), index=d.index)
+    d["vwap_ny"] = (tp * d["volume"]).where(ny).groupby(dkey).cumsum() / d["volume"].where(ny).groupby(dkey).cumsum()
     return d
 
 
@@ -84,11 +88,12 @@ def _day_context(d: pd.DataFrame, symbol: str) -> dict:
     ctx = ctx.join(on[["onh", "onl", "on_med"]])
     (oh_, om_), _ = SESSION[symbol]
     tm = d.index.hour * 60 + d.index.minute
-    lon = d[(~d["rth"]) & (tm >= 180) & (tm < oh_ * 60 + om_)].groupby("oday").agg(lon_hi=("high", "max"), lon_lo=("low", "min"))
-    ctx = ctx.join(lon)
-    pm = _premarket_stats(d, symbol)
-    if not pm.empty:
-        ctx = ctx.join(pm)
+    om_min = oh_ * 60 + om_
+    pre = ~d["rth"]
+    lon = d[pre & (tm >= 180) & (tm < 420)].groupby("oday").agg(lon_hi=("high", "max"), lon_lo=("low", "min"))
+    orw = d[pre & (tm >= om_min - 30) & (tm < om_min)].groupby("oday").agg(or_hi=("high", "max"), or_lo=("low", "min"))
+    m15 = d[pre & (tm >= om_min - 15) & (tm < om_min)].groupby("oday").agg(m15_hi=("high", "max"), m15_lo=("low", "min"))
+    ctx = ctx.join(lon).join(orw).join(m15)
     return ctx.to_dict("index")
 
 
@@ -356,31 +361,34 @@ def liq_balance(g, c, level="edge", cap_frac=0.35, break_bars=24, intent=False, 
 
 
 
-def video_nq(g, c, stop_pts, strict=True, window_bars=12, or_bars=3):
-    """Estrategia de un video (NAS100 -> MNQ), ventana 9:30-10:30 ET, barras de 5 min. INTERPRETACIÓN con reglas medibles.
+def video_nq(g, c, stop_pts, bias="all", window_bars=12):
+    """Estrategia de un coach (NAS100 -> MNQ), según su explicación y diapositivas. Barras de 5 min, ventana 9:30-10:30 ET.
 
-    Rango de apertura (OR): máx/mín de los primeros 15 min. Niveles: máx/mín del OR, de Londres (3:00 ET hasta la apertura),
-    de la sesión regular previa, y banda superior/inferior del VWAP de sesión (+/- 1 desviación estándar).
-    Dirección en el cierre de la vela de señal: largo si cierra por encima del VWAP, del máx del OR y (strict) del máx de Londres;
-    corto si por debajo del VWAP, del mín del OR y (strict) del mín de Londres.
-    Gatillo: el CUERPO de la vela cruza un nivel a favor de la dirección (largo: apertura <= nivel < cierre).
-    Stop fijo de stop_pts puntos desde el cierre de la señal. La primera señal de la ventana (después del OR).
+    Rango de apertura (OR) = 9:00-9:30 ET. Londres = 3:00-7:00 ET. VWAP = el de la sesión NY del indicador (anclado 8:00 ET),
+    sin bandas. Niveles de posicionamiento: máx/mín de la vela M15 previa a la apertura (9:15-9:30), de Londres y de la sesión
+    regular previa. Dirección (en el cierre de la vela de señal), tres versiones porque el coach dice que los tres alineados son
+    "preferiblemente" y que basta el VWAP:
+        'vwap'    : por encima (debajo) del VWAP.
+        'vwap_or' : además por encima del máx (debajo del mín) del OR.
+        'all'     : además por encima del máx (debajo del mín) de Londres.
+    Ejecución: el CUERPO de la vela rompe un nivel a favor de la dirección (largo: apertura <= nivel < cierre).
+    Stop fijo de stop_pts puntos desde el cierre de la señal. Primera señal de la ventana.
     """
     if c.get("symbol") != "MNQ":
         return None
-    vals = [c.get(k) for k in ("lon_hi", "lon_lo", "pdh", "pdl")]
-    if any(v is None or not np.isfinite(v) for v in vals) or len(g) < window_bars + 1:
+    keys = ("or_hi", "or_lo", "m15_hi", "m15_lo", "lon_hi", "lon_lo", "pdh", "pdl")
+    v = {k: c.get(k) for k in keys}
+    if any(x is None or not np.isfinite(x) for x in v.values()) or len(g) < window_bars + 1 or "vwap_ny" not in g:
         return None
-    lon_hi, lon_lo, pdh, pdl = vals
-    orh, orl = g["high"].iloc[:or_bars].max(), g["low"].iloc[:or_bars].min()
-    op, cl = g["open"].values, g["close"].values
-    vw, sd = g["vwap"].values, g["vwap_sd"].values
-    for k in range(or_bars, min(window_bars, len(g) - 1)):
-        up = cl[k] > vw[k] and cl[k] > orh and (not strict or cl[k] > lon_hi)
-        dn = cl[k] < vw[k] and cl[k] < orl and (not strict or cl[k] < lon_lo)
-        if up and any(op[k] <= L < cl[k] for L in (orh, lon_hi, pdh, vw[k] + sd[k])):
+    op, cl, vw = g["open"].values, g["close"].values, g["vwap_ny"].values
+    for k in range(0, min(window_bars, len(g) - 1)):
+        if not np.isfinite(vw[k]):
+            continue
+        up = cl[k] > vw[k] and (bias == "vwap" or cl[k] > v["or_hi"]) and (bias != "all" or cl[k] > v["lon_hi"])
+        dn = cl[k] < vw[k] and (bias == "vwap" or cl[k] < v["or_lo"]) and (bias != "all" or cl[k] < v["lon_lo"])
+        if up and any(op[k] <= L < cl[k] for L in (v["m15_hi"], v["lon_hi"], v["pdh"])):
             return dict(k=k, side=1, stop=cl[k] - stop_pts)
-        if dn and any(cl[k] < L <= op[k] for L in (orl, lon_lo, pdl, vw[k] - sd[k])):
+        if dn and any(cl[k] < L <= op[k] for L in (v["m15_lo"], v["lon_lo"], v["pdl"])):
             return dict(k=k, side=-1, stop=cl[k] + stop_pts)
     return None
 
@@ -398,10 +406,15 @@ SPECS = {
     "ON_break":          lambda g, c: on_break(g, c, "break"),
     "ON_compressed":     lambda g, c: on_break(g, c, "break", compressed=True),
     "ON_retest":         lambda g, c: on_break(g, c, "retest"),
-    "VIDEO_sl50":        lambda g, c: video_nq(g, c, 50.0),
-    "VIDEO_sl75":        lambda g, c: video_nq(g, c, 75.0),
-    "VIDEO_sl100":       lambda g, c: video_nq(g, c, 100.0),
-    "VIDEO_loose_sl75":  lambda g, c: video_nq(g, c, 75.0, strict=False),
+    "VIDEO_vwap_sl50": lambda g, c: video_nq(g, c, 50.0, "vwap"),
+    "VIDEO_vwap_sl75": lambda g, c: video_nq(g, c, 75.0, "vwap"),
+    "VIDEO_vwap_sl100": lambda g, c: video_nq(g, c, 100.0, "vwap"),
+    "VIDEO_vwapor_sl50": lambda g, c: video_nq(g, c, 50.0, "vwap_or"),
+    "VIDEO_vwapor_sl75": lambda g, c: video_nq(g, c, 75.0, "vwap_or"),
+    "VIDEO_vwapor_sl100": lambda g, c: video_nq(g, c, 100.0, "vwap_or"),
+    "VIDEO_all_sl50": lambda g, c: video_nq(g, c, 50.0, "all"),
+    "VIDEO_all_sl75": lambda g, c: video_nq(g, c, 75.0, "all"),
+    "VIDEO_all_sl100": lambda g, c: video_nq(g, c, 100.0, "all"),
     "LIQ_bal_edge":      lambda g, c: liq_balance(g, c, "edge"),
     "LIQ_bal_half":      lambda g, c: liq_balance(g, c, "half"),
     "LIQ_bal_vwap":      lambda g, c: liq_balance(g, c, "vwap"),

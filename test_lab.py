@@ -243,32 +243,55 @@ def test_event_dataset_end_to_end_runs_and_is_causal():
         assert "rn_fixed2R" in ds.columns
 
 
-def video_frame(opens, closes, vwap=100.0, sd=0.5):
+def video_frame(opens, closes, vwap_ny=100.0):
     n = len(closes)
     idx = pd.date_range("2026-03-02 09:30", periods=n, freq="5min", tz="America/New_York")
     o, c = np.array(opens, float), np.array(closes, float)
     df = pd.DataFrame({"open": o, "high": np.maximum(o, c) + 0.25, "low": np.minimum(o, c) - 0.25, "close": c}, index=idx)
-    df["vwap"], df["vwap_sd"], df["atr"], df["rvol"] = vwap, sd, 2.0, 1.0
+    df["vwap_ny"], df["atr"], df["rvol"] = vwap_ny, 2.0, 1.0
     return df
 
 
-def test_video_strategy_body_break_with_alignment():
-    ctx = dict(symbol="MNQ", lon_hi=99.0, lon_lo=90.0, pdh=101.5, pdl=95.0)
-    base_o = [100, 100, 100, 100.2, 101.0] + [101.0] * 10
-    base_c = [100, 100, 100, 101.0, 101.2] + [101.0] * 10
-    g = video_frame(base_o, base_c)
-    sig = lab.video_nq(g, ctx, stop_pts=0.5)                   # cuerpo cruza la banda superior del VWAP (100.5)
-    assert sig and sig["side"] == 1 and sig["k"] == 3 and abs(sig["stop"] - 100.5) < 1e-9
-    # no alineado: Londres por encima del precio -> estricto no opera, relajado sí
-    ctx2 = dict(ctx, lon_hi=105.0)
-    assert lab.video_nq(g, ctx2, 0.5) is None and lab.video_nq(g, ctx2, 0.5, strict=False)
-    # solo mecha por encima del nivel (el cuerpo no cruza) -> no hay señal
-    g_w = video_frame([100, 100, 100, 100.6, 100.7] + [100.7] * 10, [100, 100, 100, 100.8, 100.9] + [100.7] * 10)
-    assert lab.video_nq(g_w, dict(ctx, pdh=200.0), 0.5) is None
-    # otro instrumento o sin datos de Londres -> no opera
-    assert lab.video_nq(g, dict(ctx, symbol="MGC"), 0.5) is None and lab.video_nq(g, dict(symbol="MNQ"), 0.5) is None
+CTX_V = dict(symbol="MNQ", or_hi=101.0, or_lo=99.0, m15_hi=100.5, m15_lo=99.5, lon_hi=100.2, lon_lo=98.0, pdh=105.0, pdl=95.0)
+
+
+def test_video_strategy_levels_body_break_and_bias_modes():
+    g = video_frame([100.0, 100.3] + [101.2] * 13, [100.0, 101.2] + [101.2] * 13)
+    s_all = lab.video_nq(g, CTX_V, 0.5, "all")                 # el cuerpo cruza el máx de la vela M15 (100.5)
+    assert s_all and s_all["side"] == 1 and s_all["k"] == 1 and abs(s_all["stop"] - 100.7) < 1e-9
+    # OR por encima del precio: solo 'vwap' opera
+    c2 = dict(CTX_V, or_hi=102.0)
+    assert lab.video_nq(g, c2, 0.5, "vwap") and lab.video_nq(g, c2, 0.5, "vwap_or") is None and lab.video_nq(g, c2, 0.5, "all") is None
+    # Londres por encima del precio: 'vwap' y 'vwap_or' operan, 'all' no
+    c3 = dict(CTX_V, lon_hi=101.5)
+    assert lab.video_nq(g, c3, 0.5, "vwap_or") and lab.video_nq(g, c3, 0.5, "all") is None
+    # solo mecha por encima del nivel (la apertura ya estaba encima): sin señal
+    gw = video_frame([100.0, 100.6] + [100.8] * 13, [100.0, 100.9] + [100.8] * 13)
+    assert lab.video_nq(gw, dict(CTX_V, lon_hi=200.0, pdh=200.0), 0.5, "vwap") is None
+    # otro instrumento o contexto incompleto: no opera
+    assert lab.video_nq(g, dict(CTX_V, symbol="MGC"), 0.5) is None
+    assert lab.video_nq(g, dict(symbol="MNQ"), 0.5) is None
     # corto simétrico
-    gs = video_frame([100, 100, 100, 99.8, 99.0] + [99.0] * 10, [100, 100, 100, 99.0, 98.8] + [99.0] * 10)
-    cs = dict(symbol="MNQ", lon_hi=110.0, lon_lo=101.0, pdh=120.0, pdl=99.2)
-    sg = lab.video_nq(gs, cs, 0.5)
-    assert sg and sg["side"] == -1
+    gs = video_frame([100.0, 99.7] + [98.8] * 13, [100.0, 98.8] + [98.8] * 13)
+    sh = lab.video_nq(gs, dict(CTX_V, lon_lo=99.0), 0.5, "all")
+    assert sh and sh["side"] == -1 and abs(sh["stop"] - 99.3) < 1e-9
+
+
+def test_vwap_ny_and_context_windows():
+    # 2 días de 24 h en barras de 5 min: el VWAP NY se ancla a las 8:00 y el rango de apertura es 9:00-9:30
+    idx = pd.date_range("2026-03-02 00:00", "2026-03-03 23:55", freq="5min", tz="America/New_York")
+    n = len(idx)
+    base = np.linspace(100, 110, n)
+    raw = pd.DataFrame({"open": base, "high": base + 1, "low": base - 1, "close": base + 0.5, "volume": 100.0}, index=idx)
+    d = lab.prepare(raw, "MNQ")
+    t8 = d.loc["2026-03-03 08:00"]
+    assert abs(t8["vwap_ny"] - (t8["high"] + t8["low"] + t8["close"]) / 3) < 1e-9          # primera barra: VWAP = precio típico
+    assert d.loc["2026-03-03 07:55", "vwap_ny"] != d.loc["2026-03-03 07:55", "vwap_ny"]    # fuera de 8-12: NaN
+    ctx = lab._day_context(d, "MNQ")
+    day = pd.Timestamp("2026-03-03", tz="America/New_York")
+    win = d.loc["2026-03-03 09:00":"2026-03-03 09:25"]
+    assert ctx[day]["or_hi"] == win["high"].max() and ctx[day]["or_lo"] == win["low"].min()
+    lon = d.loc["2026-03-03 03:00":"2026-03-03 06:55"]
+    assert ctx[day]["lon_hi"] == lon["high"].max()
+    m15 = d.loc["2026-03-03 09:15":"2026-03-03 09:25"]
+    assert ctx[day]["m15_hi"] == m15["high"].max()
