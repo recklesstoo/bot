@@ -550,16 +550,19 @@ def shadow_trades(d: pd.DataFrame, symbol: str, specs=None, exits=EXITS,
 
 # ---------------------------------------------------------------- selección
 def select_walk_forward(trades: pd.DataFrame, k_shrink=30, min_n=20, min_score=0.0,
-                        max_per_day=1, second_rule="always") -> pd.DataFrame:
+                        max_per_day=1, second_rule="always", context=None) -> pd.DataFrame:
     """Cada día toma hasta `max_per_day` operaciones, de variantes distintas y sin solaparse en el tiempo,
     ordenadas por R esperado encogido hacia 0 calculado SOLO con días anteriores. Aprende de todas las
-    operaciones sombra. second_rule='after_win': las siguientes solo si la anterior ganó."""
+    operaciones sombra. second_rule='after_win': las siguientes solo si la anterior ganó.
+    context: dict {día: etiqueta de contexto de premercado}. Con contexto, el aprendizaje y la elección se hacen POR contexto:
+    solo se ejecuta la variante que ese contexto ha demostrado funcionar; sin historial suficiente en ese contexto, no se opera."""
     hist, picks = {}, []
     has_exit = "t_exit" in trades.columns
+    key = (lambda day, row: (context.get(day), row.spec, row.exit)) if context is not None else (lambda day, row: (row.spec, row.exit))
     for day, grp in trades.sort_values(["day", "t_entry"]).groupby("day"):
         cands = []
         for row in grp.itertuples():
-            s, n = hist.get((row.spec, row.exit), (0.0, 0))
+            s, n = hist.get(key(day, row), (0.0, 0))
             if n >= min_n and s / (n + k_shrink) > min_score:
                 cands.append((s / (n + k_shrink), row))
         cands.sort(key=lambda x: -x[0])
@@ -577,13 +580,14 @@ def select_walk_forward(trades: pd.DataFrame, k_shrink=30, min_n=20, min_score=0
             specs_used.add(row.spec)
             free_at = row.t_exit if has_exit else None
         for k, (score, row) in enumerate(sorted(chosen, key=lambda x: x[1].t_entry)):
-            picks.append(dict(day=day, order=k, spec=row.spec, exit=row.exit, score=score, r=row.r,
+            picks.append(dict(day=day, order=k, context=(context.get(day) if context is not None else None),
+                              spec=row.spec, exit=row.exit, score=score, r=row.r,
                               pnl_usd=getattr(row, "pnl_usd", float("nan")),
                               mae_usd=getattr(row, "mae_usd", float("nan")),
                               mfe_usd=getattr(row, "mfe_usd", float("nan"))))
         for row in grp.itertuples():          # recién después se aprende del día
-            s, n = hist.get((row.spec, row.exit), (0.0, 0))
-            hist[(row.spec, row.exit)] = (s + row.r, n + 1)
+            s, n = hist.get(key(day, row), (0.0, 0))
+            hist[key(day, row)] = (s + row.r, n + 1)
     return pd.DataFrame(picks)
 
 

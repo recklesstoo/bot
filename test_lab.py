@@ -303,3 +303,40 @@ def test_fixed_1R_and_1_5R_exits():
     r15, why15, *_ = lab.simulate_trade(g, 2, 1, 98.0, "fixed1_5R", "MNQ")
     assert why1 == "target" and abs(r1 - (1.0 - cost_r(R))) < 1e-9
     assert why15 == "target" and abs(r15 - (1.5 - cost_r(R))) < 1e-9
+
+
+def test_router_selects_per_context_and_learns_only_from_the_past():
+    rows, ctxmap = [], {}
+    base = pd.Timestamp("2026-01-01", tz="America/New_York")
+    for i in range(120):
+        day = base + pd.Timedelta(days=i)
+        label = "up_wide" if i % 2 == 0 else "dn_narrow"
+        ctxmap[day] = label
+        # la estrategia A gana en up_wide y pierde en dn_narrow; B al revés
+        ra, rb = (0.6, -0.6) if label == "up_wide" else (-0.6, 0.6)
+        rows += [dict(day=day, t_entry=day, spec="A", exit="trail", r=ra), dict(day=day, t_entry=day, spec="B", exit="trail", r=rb)]
+    tr = pd.DataFrame(rows)
+    picks = lab.select_walk_forward(tr, k_shrink=10, min_n=10, context=ctxmap)
+    assert len(picks) > 0 and (picks["day"] >= base + pd.Timedelta(days=20)).all()     # 10 días de historia por contexto antes de operar
+    for _, p in picks.iterrows():
+        assert (p["context"] == "up_wide") == (p["spec"] == "A")                        # cada contexto solo activa su estrategia
+    # sin contexto, el selector mezcla y no distingue: no elige sistemáticamente la ganadora de cada día
+    plain = lab.select_walk_forward(tr, k_shrink=10, min_n=10)
+    assert plain["r"].mean() < picks["r"].mean()
+
+
+def test_premarket_context_labels_and_causality():
+    import context as CX
+    idx = pd.date_range("2026-03-02 00:00", "2026-03-06 23:55", freq="5min", tz="America/New_York")
+    n = len(idx)
+    base = np.linspace(100, 300, n)                      # tendencia alcista fuerte: la apertura queda sobre el VWAP y sobre Londres
+    raw = pd.DataFrame({"open": base, "high": base + 1, "low": base - 1, "close": base, "volume": 100.0}, index=idx)
+    d = lab.prepare(raw, "MNQ")
+    df = CX.premarket_context(d, "MNQ", min_hist=2)
+    assert {"vwap_pos", "lon_pos", "or_width", "gap", "width_bucket", "label"} <= set(df.columns)
+    # mercado siempre al alza: la apertura queda sobre el VWAP y sobre Londres
+    assert (df["vwap_pos"] > 0).all() and (df["lon_pos"] > 0).all()
+    assert df["label"].str.startswith("up").all()
+    # causalidad: los primeros días no tienen historial de ancho -> 'na'
+    assert df["width_bucket"].iloc[0] == "na"
+    assert np.isnan(df["gap"].iloc[0]) and np.isfinite(df["gap"].iloc[1])
