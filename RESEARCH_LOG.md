@@ -31,3 +31,19 @@ propios sobre las operaciones exportadas. Nada de esto es ventaja demostrada.
 - Filtro RVOL_OPEN > 1.0 y ATR_PCT >= 67 (definido, no medido).
 - SHORT 1R corregido.
 - Plan de 7 corridas (~35 créditos) y etiquetado de contexto con tablas diarias: pendiente de créditos.
+
+## Filtro VWAP (anclado 08:00 ET) + rango de Londres (03:00-07:00 ET) sobre el ORB (2019-05 a 2026-11, MNQ)
+Contexto calculado por día desde ohlcv_15m (VWAP 08:00-09:45; apertura 09:30 vs máx/mín de Londres) y cruzado con las
+operaciones. Tres reglas fijadas antes de mirar: V (a favor del VWAP), L (a favor de Londres), VL (ambas). 9 celdas.
+Largo: precio > VWAP / apertura > máx. Londres. Corto: al revés.
+| Muestra | Regla | Dentro (n, R) | Fuera (n, R) | t dif |
+|---|---|---|---|---|
+| LONG 1R | V | 708, +0.083 | 359, -0.005 | +1.48 |
+| LONG 1R | L | 248, +0.032 | 819, +0.060 | -0.42 |
+| LONG 1R | VL | 179, +0.049 | 888, +0.054 | -0.07 |
+| LONG 2R | V | 716, +0.095 | 360, +0.003 | +1.30 |
+| SHORT 2R (independiente) | V | 603, +0.094 | 433, +0.096 | -0.02 |
+| SHORT 2R | L | 192, +0.080 | 844, +0.098 | -0.18 |
+| SHORT 2R | VL | 133, +0.093 | 903, +0.095 | -0.02 |
+Veredicto: NO CONFIRMADO. El VWAP mejora algo los largos (t~1.4) pero no los cortos; Londres no aporta. Ninguna pasa t>3.
+Nota: el SHORT 1R del motor es inválido, así que 1R solo tiene muestra válida en largos.
