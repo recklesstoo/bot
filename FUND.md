@@ -6,7 +6,7 @@ Paquete `fund/`. Nada aquí envía órdenes ni toca cuentas reales.
 |---|---|
 | `rules.py` | Perfiles de firma (`FirmProfile`, `PhaseRules`). **`verified=False` por defecto: bloquea la ejecución.** También bloquea si la automatización o el copiador no están confirmados como permitidos. |
 | `evalsim.py` | Simulador Monte Carlo de evaluaciones (bootstrap por bloques). P(aprobar/perder/sin resolver), días a aprobar, P(aprobar en 5/10/15/20), costos, y **incertidumbre por muestra finita** (`pass_prob_uncertainty`). |
-| `risk.py` | Estado por cuenta, límites ($200 por operación, 1 operación al día, tope diario), tamaño en contratos enteros, sin martingala, guardia de órdenes duplicadas, auditoría con hashes encadenados. |
+| `risk.py` | Estado por cuenta, límites ($100 por operación, 3 operaciones al día, tope diario $300, parada tras 2 pérdidas seguidas, condiciones de seguridad que deben estar verificadas para operar), tamaño en contratos enteros, sin martingala, guardia de órdenes duplicadas, auditoría con hashes encadenados. |
 | `modes.py` | Máquina de estados RESEARCH → SIMULATION → PAPER → EVALUATION → FUNDED → PAYOUT, más PROTECTION. Subir exige evidencia; los modos con dinero exigen autorización expresa, ≥30 sesiones de paper y perfil verificado. |
 | `accounts.py` | Hasta 20 cuentas con estado independiente, kill switch global y por cuenta, fallos aislados, copiador solo si todos los perfiles lo permiten. |
 | `dashboard.py` | Página HTML con cuentas, modo, reglas verificadas, colchón, riesgo diario y motivos de bloqueo. |

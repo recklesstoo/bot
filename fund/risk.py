@@ -16,11 +16,11 @@ from .rules import DDType
 
 @dataclass
 class RiskLimits:
-    risk_per_trade: float = 200.0      # USD máximo por operación (regla del dueño)
+    risk_per_trade: float = 100.0      # USD máximo por operación (prompt de misión, cuentas de $50k)
     daily_loss_cap: float = 300.0      # límite interno diario; se usa el menor entre este y el 80% del de la firma
-    max_trades_per_day: int = 1
+    max_trades_per_day: int = 3
     buffer_fraction: float = 0.4       # una operación no arriesga más de esta fracción del colchón de drawdown
-    max_consecutive_losses: int = 3
+    max_consecutive_losses: int = 2
     max_contracts: int = 10
     slippage_ticks: float = 1.0        # por lado
     comm_side: float = 0.5             # USD por contrato y lado
@@ -83,8 +83,24 @@ def daily_cap(s: AccountState) -> float:
     return cap
 
 
-def can_trade(s: AccountState, *, live: bool = False, global_kill: bool = False) -> Decision:
-    """live=True exige además que el perfil esté verificado y permita automatización."""
+@dataclass
+class SafetyChecks:
+    """Condiciones de seguridad que alguien debe haber VERIFICADO. None o False = no verificada = no operar."""
+    connection_ok: Optional[bool] = None        # latido del broker reciente
+    data_fresh: Optional[bool] = None           # precios no obsoletos
+    positions_reconciled: Optional[bool] = None # posiciones locales == broker
+    drawdown_known: Optional[bool] = None       # el drawdown disponible viene del broker, no de una suposición
+    stop_attached: Optional[bool] = None        # toda posición abierta tiene stop en el broker
+    no_high_impact_event: Optional[bool] = None # calendario económico consultado y limpio
+
+    def failures(self) -> list[str]:
+        return [f"condición de seguridad no verificada: {name}" for name, v in vars(self).items() if v is not True]
+
+
+def can_trade(s: AccountState, *, live: bool = False, global_kill: bool = False,
+              checks: Optional[SafetyChecks] = None) -> Decision:
+    """live=True exige además que el perfil esté verificado y permita automatización, y que TODAS las
+    condiciones de seguridad estén verificadas (si no se pueden verificar, no se opera)."""
     why = []
     if global_kill:
         why.append("kill switch global")
@@ -92,6 +108,9 @@ def can_trade(s: AccountState, *, live: bool = False, global_kill: bool = False)
         why.append(f"kill switch de la cuenta: {s.kill_reason}")
     if live:
         why += execution_blockers(s.profile)
+        why += (checks or SafetyChecks()).failures()
+    elif checks is not None:
+        why += checks.failures()
     if -s.day_pnl >= daily_cap(s):
         why.append("límite de pérdida diaria alcanzado")
     if s.trades_today >= s.limits.max_trades_per_day:

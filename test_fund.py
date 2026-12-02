@@ -8,7 +8,7 @@ from fund import evalsim as ev
 from fund.accounts import AccountManager
 from fund.dashboard import render_dashboard
 from fund.modes import Authorization, Mode, ModeMachine, ProtectionMonitor, TransitionDenied, live_orders_allowed
-from fund.risk import (AccountState, AuditLog, DuplicateOrder, OrderGuard, RiskLimits, can_trade, size_contracts)
+from fund.risk import (AccountState, AuditLog, DuplicateOrder, OrderGuard, RiskLimits, SafetyChecks, can_trade, size_contracts)
 from fund.rules import (DDType, FirmProfile, PhaseRules, RulesBlocked, TEMPLATE_UNVERIFIED, assert_can_execute,
                         execution_blockers)
 
@@ -144,13 +144,15 @@ def state(**kw):
 
 def test_sizing_respects_budget_buffer_and_no_martingale():
     s = state()
-    assert size_contracts(s, 10.0, "MNQ") == 9          # 10 pts = $20 + $1 slippage + $1 comisiones = $22 -> 200//22
+    assert size_contracts(s, 10.0, "MNQ") == 4          # 10 pts = $20 + $1 slippage + $1 comisiones = $22 -> 100//22
     s.balance, s.peak = 47_700, 50_000                  # colchón 200
     assert size_contracts(s, 10.0, "MNQ") == 3          # 0.4*200=80 -> 80//22
     s2 = state()
     s2.record_trade(-150, 5)                            # tras pérdida no sube de 5
     assert size_contracts(s2, 4.0, "MNQ") <= 5
-    assert size_contracts(state(), 120.0, "MNQ") == 0   # 1 contrato ya arriesga más de $200
+    assert size_contracts(state(), 120.0, "MNQ") == 0   # 1 contrato ya arriesga más de $100
+    assert size_contracts(state(), 55.0, "MNQ") == 0    # stop de 55 pts = $110 + costos > $100: se descarta por tamaño
+    assert size_contracts(state(), 45.0, "MNQ") == 1
 
 
 def test_can_trade_blocks():
@@ -165,6 +167,30 @@ def test_can_trade_blocks():
     assert not can_trade(s2).ok
     unverified = AccountState("B", TEMPLATE_UNVERIFIED, TEMPLATE_UNVERIFIED.evaluation, 50_000)
     assert can_trade(unverified).ok and not can_trade(unverified, live=True).ok
+
+
+def test_live_requires_every_safety_check_verified():
+    s = state()
+    assert not can_trade(s, live=True).ok                      # sin comprobaciones: no se opera
+    ok = SafetyChecks(True, True, True, True, True, True)
+    assert can_trade(s, live=True, checks=ok).ok
+    for name in vars(ok):
+        bad = SafetyChecks(True, True, True, True, True, True)
+        setattr(bad, name, None)                               # no verificada
+        d = can_trade(s, live=True, checks=bad)
+        assert not d.ok and any(name in r for r in d.reasons)
+        setattr(bad, name, False)                              # verificada y fallida
+        assert not can_trade(s, live=True, checks=bad).ok
+
+
+def test_default_limits_follow_mission_prompt():
+    L = RiskLimits()
+    assert (L.risk_per_trade, L.daily_loss_cap, L.max_trades_per_day, L.max_consecutive_losses) == (100.0, 300.0, 3, 2)
+    s = state()
+    s.record_trade(-50, 1)
+    s.record_trade(-50, 1)
+    d = can_trade(s)
+    assert not d.ok and any("consecutivas" in r for r in d.reasons)
 
 
 def test_order_guard_and_audit_chain(tmp_path):
