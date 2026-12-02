@@ -13,9 +13,10 @@ Nada aquí toca un exchange. El backtest serio se hace en TraderOS con esta mism
 import numpy as np
 import pandas as pd
 
-POINT_VALUE = {"MNQ": 2.0, "MGC": 10.0}
-TICK = {"MNQ": 0.25, "MGC": 0.10}
-SESSION = {"MNQ": ((9, 30), (16, 0)), "MGC": ((8, 20), (13, 30))}  # hora ET
+POINT_VALUE = {"MNQ": 2.0, "MGC": 10.0, "NQ": 20.0, "MES": 5.0, "ES": 50.0, "GC": 100.0}
+TICK = {"MNQ": 0.25, "MGC": 0.10, "NQ": 0.25, "MES": 0.25, "ES": 0.25, "GC": 0.10}
+SESSION = {"MNQ": ((9, 30), (16, 0)), "MGC": ((8, 20), (13, 30)), "NQ": ((9, 30), (16, 0)),
+           "MES": ((9, 30), (16, 0)), "ES": ((9, 30), (16, 0)), "GC": ((8, 20), (13, 30))}  # hora ET
 COMM_SIDE = 0.5   # USD por contrato y lado (ajustar al broker)
 BAR_MIN = 5
 

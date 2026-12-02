@@ -6,3 +6,5 @@ data/
 logs/
 state.json
 bridge_audit.jsonl
+observer_audit.jsonl
+observer.db

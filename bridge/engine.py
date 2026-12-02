@@ -26,13 +26,32 @@ class Bridge:
         self.guard = OrderGuard()
         self.calendar_checked = calendar_checked      # False = sin calendario económico verificado
         self.max_age_s = max_age_s
+        self.suspended: list[str] = []                # motivos de suspensión de nuevas entradas
+
+    def kill(self, reason: str) -> int:
+        """Kill switch: cierra todo, bloquea la cuenta y lo deja en el registro. Devuelve posiciones cerradas."""
+        n = self.broker.flatten_all()
+        self.state.kill(reason)
+        self.audit.write("kill", reason=reason, flattened=n)
+        return n
+
+    def reconcile(self, broker_net: dict[str, int]) -> list[str]:
+        """Compara posiciones locales con las del broker; cualquier diferencia suspende nuevas entradas."""
+        from .reconcile import reconcile as _rec
+        local: dict[str, int] = {}
+        for p in getattr(self.broker, "positions", {}).values():
+            local[p.symbol] = local.get(p.symbol, 0) + (p.contracts if p.side == "long" else -p.contracts)
+        diffs = _rec(local, broker_net)
+        self.suspended = [f"posiciones sin conciliar: {d}" for d in diffs]
+        self.audit.write("reconcile", ok=not diffs, diffs=diffs)
+        return diffs
 
     def _checks(self, sig: Signal, now: float) -> SafetyChecks:
         # Solo se marca True lo que este proceso puede verificar. El calendario económico no existe aún.
         return SafetyChecks(
             connection_ok=getattr(self.broker, "is_paper", False) or None,
             data_fresh=(abs(now - sig.ts) <= self.max_age_s),
-            positions_reconciled=getattr(self.broker, "is_paper", False) or None,  # el simulador ES el estado
+            positions_reconciled=(not self.suspended) if getattr(self.broker, "is_paper", False) else None,
             drawdown_known=True,                                                   # viene de AccountState local
             stop_attached=True,                                                    # parse() exige stop
             no_high_impact_event=True if self.calendar_checked else None,
@@ -46,6 +65,9 @@ class Bridge:
         if not getattr(self.broker, "is_paper", False):
             self.audit.write("rejected", why="broker no simulado")
             return Result(False, ["broker real no implementado: no se envían órdenes"])
+        if self.suspended:
+            self.audit.write("rejected", why=self.suspended)
+            return Result(False, list(self.suspended))
         try:
             sig = parse(raw, self.secret, now=now, max_age_s=self.max_age_s)
         except BadSignal as e:
