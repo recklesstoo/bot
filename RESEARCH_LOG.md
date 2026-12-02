@@ -47,3 +47,17 @@ Largo: precio > VWAP / apertura > máx. Londres. Corto: al revés.
 | SHORT 2R | VL | 133, +0.093 | 903, +0.095 | -0.02 |
 Veredicto: NO CONFIRMADO. El VWAP mejora algo los largos (t~1.4) pero no los cortos; Londres no aporta. Ninguna pasa t>3.
 Nota: el SHORT 1R del motor es inválido, así que 1R solo tiene muestra válida en largos.
+
+## Regla del usuario: VWAP (08:00 ET, a las 09:45) respecto al rango de Londres (03:00-07:00 ET)
+Largo si VWAP > máximo de Londres; corto si VWAP < mínimo de Londres. Calculado por día desde ohlcv_15m (1.958 sesiones).
+| Muestra | A favor (n, R) | Resto (n, R) | t dif | 
+|---|---|---|---|
+| LONG 1R | 290, +0.072 | 777, +0.046 | +0.43 |
+| LONG 2R | 295, +0.131 | 781, +0.039 | +1.24 |
+| SHORT 2R | 229, +0.137 | 807, +0.082 | +0.57 |
+| 2R largos+cortos | 524, +0.134 (H1 +0.126 / H2 +0.141) | 1588, +0.061 | +1.23 |
+Mismo signo en las dos mitades y en los dos lados, pero NO significativo (t<3). Apex 21 sesiones con solo "a favor": 8.9%.
+Hallazgo exploratorio (post hoc, NO aceptado): por estado del VWAP en la dirección del trade (largos+cortos 2R):
+a favor +0.134 (n=524, t vs 0 = 2.6) | dentro del rango de Londres +0.015 (n=1126, t=0.4) | en contra +0.172 (n=462, t=3.1).
+Es decir, la ventaja del ORB aparece cuando el VWAP está FUERA del rango de Londres (en cualquier sentido), no dentro.
+Pendiente de confirmar en muestra independiente (MGC o datos futuros) antes de usarlo.
