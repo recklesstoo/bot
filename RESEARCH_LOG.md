@@ -61,3 +61,13 @@ Hallazgo exploratorio (post hoc, NO aceptado): por estado del VWAP en la direcci
 a favor +0.134 (n=524, t vs 0 = 2.6) | dentro del rango de Londres +0.015 (n=1126, t=0.4) | en contra +0.172 (n=462, t=3.1).
 Es decir, la ventaja del ORB aparece cuando el VWAP está FUERA del rango de Londres (en cualquier sentido), no dentro.
 Pendiente de confirmar en muestra independiente (MGC o datos futuros) antes de usarlo.
+
+## MGC (oro) ORB, OR 15 min (08:20-08:35 ET), ventana 08:35-10:55, stop lado opuesto, riesgo $400 (motor TraderOS, 2026-12-03)
+| Corrida | Periodo | Op | Aciertos | PF | Neto motor | Nota |
+|---|---|---|---|---|---|---|
+| LONG 2R | 2021-01 a 2026-12 | 926 | 40.4% | 0.99 | -$1.262 | bruto antes de costos +$10.898; costos del motor $12.160 |
+| LONG 1R | 2016-01 a 2026-12 | 1.846 | 47.9% | 0.81 | -$55.216 (DD -56%) | bruto -$13.333 (negativo ANTES de costos) |
+LONG 1R: stop mediano 5.1 pts, máx 66 contratos, 518 operaciones por encima del tope de 10 (el motor no lo aplica).
+Costos exactos ($3 por contrato ida y vuelta) casi iguales a los del motor: -$61.660. Negativo en ambas mitades (R medio -0.119 / -0.049).
+Veredicto: el ORB de oro NO replica la ventaja pequeña de MNQ. Rechazado. Sin muestra independiente que apoye el filtro VWAP/Londres.
+SHORT de oro no corrido (5 créditos): probable mismo resultado.
