@@ -71,3 +71,12 @@ LONG 1R: stop mediano 5.1 pts, máx 66 contratos, 518 operaciones por encima del
 Costos exactos ($3 por contrato ida y vuelta) casi iguales a los del motor: -$61.660. Negativo en ambas mitades (R medio -0.119 / -0.049).
 Veredicto: el ORB de oro NO replica la ventaja pequeña de MNQ. Rechazado. Sin muestra independiente que apoye el filtro VWAP/Londres.
 SHORT de oro no corrido (5 créditos): probable mismo resultado.
+
+## NQ ORB LONG 2R, muestra independiente 2016-01-19 a 2019-05-03 (motor TraderOS, 1 contrato fijo, 2026-12-03)
+Stop = mínimo del rango de apertura (codificado como nivel, aceptado por el motor). 501 operaciones, todas largas.
+Aciertos 44.7%, PF 0.962, neto -$4.498 (bruto +$1.795; costos del motor $6.293), expectativa +0.012 R (bruta de ~0), DD -18%.
+Por año (fecha de salida): 2016 +$208 (153) | 2017 +$2.544 (147) | 2018 -$14.222 (151) | 2019 +$6.972 (50). Muy inestable.
+Stop medio 26.9 pts (rango 2-86 en las primeras 200 del libro). NO es un fallo del stop: NQ valía ~4.500-7.000 entonces
+(vs ~18.000+ ahora), así que el rango de 15 min es mucho más estrecho. El criterio "mediana 70-90 pts" era de MNQ 2019-2026 y no aplica aquí.
+Veredicto: la ventaja pequeña de MNQ (+0.05 a +0.10 R) NO se replica en 2016-2019 (≈0 R, PF<1 tras costos). Sin confirmación independiente.
+Corridas NQ 2-4 (corto 2R, 1R) no ejecutadas. Prueba VWAP/Londres en este periodo: pendiente (SQL propio).
