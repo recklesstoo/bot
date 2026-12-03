@@ -80,3 +80,16 @@ Stop medio 26.9 pts (rango 2-86 en las primeras 200 del libro). NO es un fallo d
 (vs ~18.000+ ahora), así que el rango de 15 min es mucho más estrecho. El criterio "mediana 70-90 pts" era de MNQ 2019-2026 y no aplica aquí.
 Veredicto: la ventaja pequeña de MNQ (+0.05 a +0.10 R) NO se replica en 2016-2019 (≈0 R, PF<1 tras costos). Sin confirmación independiente.
 Corridas NQ 2-4 (corto 2R, 1R) no ejecutadas. Prueba VWAP/Londres en este periodo: pendiente (SQL propio).
+
+### Regla VWAP/Londres sobre las 501 operaciones de NQ 2016-2019 (SQL propio sobre ohlcv_1m, sin créditos)
+VWAP 08:00-09:45 ET (típico x volumen) vs rango de Londres 03:00-07:00 ET; muestra independiente de MNQ 2019-2026. Solo largos.
+| VWAP respecto a Londres | n | R medio 2R (neto motor) | t | H1 | H2 |
+|---|---|---|---|---|---|
+| Encima del máximo (regla del usuario) | 132 | +0.133 | 1.41 | +0.109 (n72) | +0.161 (n60) |
+| Dentro del rango | 282 | -0.028 | -0.43 | -0.014 | -0.044 |
+| Debajo del mínimo (en contra) | 87 | -0.041 | -0.36 | +0.131 (n32) | -0.142 (n55) |
+| Fuera por cualquier lado | 219 | +0.064 | 0.87 | +0.116 | +0.016 |
+Dirección igual que en MNQ (+0.131 para largos a favor, 2R) y mismo signo en las dos mitades, pero t<3 y diferencia a favor-vs-dentro t~1.3: NO significativo.
+La hipótesis exploratoria "ventaja fuera del rango en cualquier sentido" NO se replica (en contra: -0.041, MNQ daba +0.172) -> descartada.
+Aproximación 1R (cierres de 5 min, no del motor): a favor +0.080 (t 1.10), total -0.013. Solo orientativo.
+Con ~132 operaciones en 3.3 años (~0.8/semana) y +0.13 R, no alcanza para una evaluación de 1 mes.
