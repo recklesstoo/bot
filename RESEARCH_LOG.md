@@ -93,3 +93,9 @@ Dirección igual que en MNQ (+0.131 para largos a favor, 2R) y mismo signo en la
 La hipótesis exploratoria "ventaja fuera del rango en cualquier sentido" NO se replica (en contra: -0.041, MNQ daba +0.172) -> descartada.
 Aproximación 1R (cierres de 5 min, no del motor): a favor +0.080 (t 1.10), total -0.013. Solo orientativo.
 Con ~132 operaciones en 3.3 años (~0.8/semana) y +0.13 R, no alcanza para una evaluación de 1 mes.
+
+## Prompts AlphaClub (Terminator, F1, RBI): humo mecánico con Yahoo NQ=F (60 sesiones de 5m, 2026-09 a 2026-12) — research/alpha_proxies.py
+SOLO comprueba que las reglas se pueden implementar y cuántas señales dan; n demasiado pequeña para medir ventaja.
+Señales en ~48 sesiones útiles: Terminator corto 1 | F1 (línea OR) 0 | F1 (línea VWAP) 2 | RBI NY barrido-recuperación 36 (15 largos, 21 cortos; R medio +0.1, sin significado).
+Condiciones: VWAP<mínimo de Londres en 9/48 sesiones; sesgo M15 con >=2 pivotes desde 08:00 en 25/48; 31 envolventes en 09:45-10:15.
+Conclusión: Terminator y F1 tal como están escritos dan ~1 señal cada 60 sesiones (unas 30 en 7 años): no validables. Dukascopy no pudo descargarse (límite de red).
