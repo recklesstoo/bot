@@ -20,3 +20,17 @@ Después `Filter=None` debe parecerse a LONG 2R + SHORT 2R de `RESEARCH_LOG.md` 
 - Protección si NinjaTrader se cierra con una posición abierta.
 - El filtro VWAP/Londres es una hipótesis (t~1.2, no significativa). Ver `RESEARCH_LOG.md`.
 - Con `RiskUsd=100` casi no hay operaciones (stop mediano ~82 pts en MNQ).
+
+---
+# Estrategia NinjaTrader 8: RbiNySweepReclaim
+
+Archivo: `RbiNySweepReclaim.cs`. **Escrita pero no compilada ni probada.** Misma instalación que arriba, pero solo hace falta
+gráfico de **5 minutos** con sesión RTH (no usa Londres). Es el proxy NY_RBI_SWEEP_RECLAIM (variante primaria), NO una regla verificada de AlphaClub.
+
+Reglas: balance 09:30-09:45 ET congelado; barrido de >=1 tick más allá de un borde con cierre de vuelta dentro, en barras que cierran 09:50-10:15;
+una señal por día; entrada a mercado en la barra siguiente; stop 1 tick más allá del extremo barrido; objetivo `TargetR` (1R por defecto);
+cierre forzado 15:55 ET; `RiskUsd=100`, `DailyLossLimitUsd=300`, 1 operación al día. Solo simulación.
+
+Primera prueba (obligatoria): Strategy Analyzer, MNQ, mismos días que `research/alpha_proxies.py::run_rbi_ny`. El número de señales por día
+y su lado deben coincidir (el script dio ~0.75 señales/sesión en 60 sesiones de NQ=F). Si no, hay un error de horas o de zona horaria.
+Salida por línea `RBITRADE,...` en la ventana de salida de NinjaScript.
